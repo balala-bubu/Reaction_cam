@@ -60,8 +60,12 @@ const imgOf = (id) => shown?.reactions?.[id]?.image || S.reactions[id]?.image ||
 const vt = (fn) => (document.startViewTransition ? document.startViewTransition(fn) : fn());
 
 // ---------- 類別＋卡片 ----------
+let holdTimer = 0;
 function renderCats() {
   const c = CATS[catIdx];
+  // 切換時先撐住格子高度，卡片少的類別才不會讓頁面突然變短、畫面跳一下（0.12.3）
+  const g = $('grid');
+  if (g.offsetHeight) { g.style.minHeight = g.offsetHeight + 'px'; clearTimeout(holdTimer); holdTimer = setTimeout(() => { g.style.minHeight = ''; }, 900); }
   document.body.className = 'cat-' + c.id;
   $('cat-sub').textContent = c.sub; $('cat-name').textContent = c.name;
   $('dots').replaceChildren(...CATS.map((_, i) => h('i', { class: i === catIdx ? 'on' : '' })));

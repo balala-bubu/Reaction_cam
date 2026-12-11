@@ -147,3 +147,11 @@ body.fs-lock{overflow:hidden}
  .cue b{font-size:64px}.cue span{font-size:17px}
  .seg button,button.ghost,button.primary{min-height:40px}
 }
+
+/* 切換類別不晃（0.12.3）：卡片滑進來時不能撐出橫向捲動 */
+
+html,body{overflow-x:clip}
+@media (max-width:720px){
+ .card{transform:translateX(calc(var(--dir,1) * 14px))}
+ .card,.arrow,.chk{-webkit-tap-highlight-color:transparent}
+}
