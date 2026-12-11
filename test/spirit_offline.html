@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><canvas id=c width=960 height=540></canvas>
+<script type=module>
+import fx from '../src/effects/spirit-bomb.js';
+const c = document.getElementById('c'), ctx = c.getContext('2d'), W = 960, H = 540;
+function bg() { // 假的房間＋人形剪影
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#c9c2b5'); g.addColorStop(1, '#8d8577'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#6b5a4a'; ctx.fillRect(60, 120, 180, 260); ctx.fillStyle = '#e0d8c8'; ctx.fillRect(700, 80, 200, 140);
+  ctx.fillStyle = '#c49a7c'; ctx.beginPath(); ctx.ellipse(480, 300, 70, 90, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2f4a78'; ctx.beginPath(); ctx.moveTo(300, 540); ctx.quadraticCurveTo(320, 400, 480, 390); ctx.quadraticCurveTo(640, 400, 660, 540); ctx.fill();
+  ctx.strokeStyle = '#c49a7c'; ctx.lineWidth = 34; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(360, 420); ctx.lineTo(370, 60); ctx.moveTo(600, 420); ctx.lineTo(590, 60); ctx.stroke();
+}
+window.shot = (phase, tEnd, aim, chargeT = 6000) => {
+  const o = { chargeMs: 8000, maxR: 0.4, flyMs: 700, boomMs: 2200, cancelMs: 600 };
+  const st = {}; const live = { ball: { x: 480 / H, y: 50 / H, r: 0.09 } };
+  const sfx = () => {};
+  let now = 1000;
+  const run = (ph, t0, t1) => { for (let t = t0; t <= t1; t += 33) { now += 33; bg(); fx.draw(ctx, W, H, t, o, { state: st, phase: ph, live, now, sfx }); } };
+  if (phase === 'charge') run('charge', 0, tEnd);
+  else { run('charge', 0, chargeT); st.chargedMs = chargeT; st.aim = aim; run(phase, 0, tEnd); }
+  return c.toDataURL('image/jpeg', 0.85);
+};
+window.ready = true;
+</script>

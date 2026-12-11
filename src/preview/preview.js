@@ -22,14 +22,14 @@ const engine = () => app()?.engine;
 // ---------- 類別 ----------
 const CATS = [
   { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
-  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
+  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
   { id: 'person', sub: '人物', name: '特效', ids: ['snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
   { id: 'custom', sub: '我的', name: '自訂', ids: [] },
 ];
 // 新增的內建反應沒寫進上面的話，放到「動作特效」
 for (const r of reactions) if (!CATS.some((c) => c.ids.includes(r.id))) CATS[1].ids.push(r.id);
 const ICON = { 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
-  kamehameha: '⚡', 'death-ball': '🔮', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
+  kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
   'snap-vanish': '🫰', 'teleport-vanish': '✨', 'head-bonk': '🔨', 'shadow-clone': '👥' };
 
 let S = null;          // 目前設定（chrome.storage）

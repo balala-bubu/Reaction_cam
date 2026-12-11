@@ -26,4 +26,5 @@ import markX from './mark-x.js';
 import headBonk from './head-bonk.js';
 import shadowClone from './shadow-clone.js';
 import deathBall from './death-ball.js';
-export default [rockEyebrow, shockedHands, monkeyPoint, earListen, shakaCat, cinemaHands, laughUp, meShocked, punchScream, snapVanish, teleportVanish, kamehameha, gearThird, spiderWeb, fingerGun, handsHeadCalm, fingerFrame, handsOverlap, claws, bubble, markO, markX, headBonk, shadowClone, deathBall];
+import spiritBomb from './spirit-bomb.js';
+export default [rockEyebrow, shockedHands, monkeyPoint, earListen, shakaCat, cinemaHands, laughUp, meShocked, punchScream, snapVanish, teleportVanish, kamehameha, gearThird, spiderWeb, fingerGun, handsHeadCalm, fingerFrame, handsOverlap, claws, bubble, markO, markX, headBonk, shadowClone, deathBall, spiritBomb];
