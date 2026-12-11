@@ -11,6 +11,9 @@ import { EXT_ID, VERSION } from '../lib/ext-id.js';
 import { CUSTOM_MODES, makeCustomReaction, newCustomId } from '../lib/custom.js';
 import { extract, buildTemplate, match } from '../lib/pose-features.js';
 import * as folder from '../lib/save-folder.js';
+import { viewEditor } from '../lib/view-editor.js';
+import { builtinSounds } from '../effects/sounds.js';
+import { dataUrlToBlob } from '../lib/data-url.js';
 
 const $ = (id) => document.getElementById(id);
 const app = () => window.__reactionCamApps?.[EXT_ID];
@@ -184,10 +187,33 @@ function rangeField(label, value, { min, max, step, fmt = (v) => Number(v).toFix
   return h('div', { class: 'f' }, h('label', {}, label), h('div', { class: 'rowx' }, inp, out));
 }
 
+// 預覽彈出效果時播這個反應的音效（上傳的 > 素材資料夾 > 內建）
+let fxCtx = null;
+async function playFx(r) {
+  try {
+    fxCtx ||= new AudioContext();
+    if (fxCtx.state !== 'running') await fxCtx.resume();
+    const key = r.effect.sound;
+    const url = key ? (S.reactions[r.id]?.[key] || shown?.reactions?.[r.id]?.[key]) : null;
+    let buf = null;
+    if (url) buf = await fxCtx.decodeAudioData(await dataUrlToBlob(url).arrayBuffer());
+    else if (r.effect.fallbackSound && builtinSounds[r.effect.fallbackSound]) buf = builtinSounds[r.effect.fallbackSound](fxCtx);
+    if (!buf) return;
+    const n = fxCtx.createBufferSource(); n.buffer = buf; n.connect(fxCtx.destination); n.start();
+  } catch (e) { console.warn('預覽音效播放失敗', e); }
+}
+
 function settingsFields(r) {
   const id = r.id, c = C(id), els = [];
   for (const f of r.settings || []) {
-    if (f.type === 'image' || f.type === 'audio') els.push(uploader(id, f));
+    if (f.type === 'image' || f.type === 'audio') {
+      els.push(uploader(id, f));
+      const imgSrc = f.type === 'image' && (c[f.key] || shown?.reactions?.[id]?.[f.key]);
+      if (imgSrc) {
+        const vk = f.key + 'View';
+        els.push(viewEditor(r, { imgSrc, initial: c[vk], onCommit: (v) => save((s) => { s.reactions[id] = { ...s.reactions[id], [vk]: v }; }), playSound: () => playFx(r) }));
+      }
+    }
     else if (f.type === 'range') els.push(rangeField(f.label, c[f.key] ?? f.default, { ...f, onchange: (v) => save((s) => { s.reactions[id] = { ...s.reactions[id], [f.key]: v }; }) }));
     else if (f.type === 'toggle') {
       const cb = h('input', { type: 'checkbox' }); cb.checked = c[f.key] !== false;
