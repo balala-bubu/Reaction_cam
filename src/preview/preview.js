@@ -393,26 +393,61 @@ function pillUpdate() {
     }
   }
 }
-function popFill() {
+function popRows() {
   const a = app(), e = a?.engine, d = a?.detector, f = e?.lastFrame;
   const row = (k, v) => h('div', { class: 'row' }, h('span', {}, k), h('span', {}, v));
   const STATUS = { waiting: '等待載入', loading: '載入中', ready: '就緒', error: '出錯' };
-  const mirror = h('button', { class: 'ghost' }, $('v').classList.contains('mirror') ? '取消鏡像' : '鏡像顯示');
-  mirror.onclick = () => { $('v').classList.toggle('mirror'); popFill(); };
-  const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
-  const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
-  $('pop').replaceChildren(
+  return [
     row('版本', VERSION),
     row('偵測器', d ? (STATUS[d.status] || d.status) + (d.status === 'ready' ? ` · ${d.fps.toFixed(0)} 次/秒` : '') : '—'),
     row('臉', f ? (f.face ? '有' : '沒看到') : '—'),
     row('手', f ? `${(f.hands || []).length} 隻` : '—'),
     row('身體', e?.needsPose() ? (f?.pose ? '有' : '沒看到') : '沒用到'),
     row('攝影機', e?.pipelines.length ? (e.pipelines[0].mode || '已接管') : '還沒開'),
+    row('音效', a?.mixer?.ctx ? (a.mixer.ctx.state === 'running' ? '可以播' : '被暫停（點一下畫面）') : '還沒啟動'),
     ...(e?.errors.length ? [h('div', { class: 'warn' }, e.errors.at(-1))] : []),
-    h('div', { class: 'psub', style: 'margin-top:6px' }, '畫面是別人在會議裡看到的樣子（沒有鏡像）'),
-    h('div', { class: 'btns' }, mirror, adv, opt));
+  ];
 }
-$('pill').onclick = (ev) => { ev.stopPropagation(); const p = $('pop'); p.hidden = !p.hidden; if (!p.hidden) popFill(); };
+function popFill(full) {
+  const pop = $('pop');
+  if (!full && pop.firstChild?.classList?.contains('rows')) { pop.firstChild.replaceChildren(...popRows()); syncPopBtns(); return; }
+  const a = app();
+  const mirror = h('button', { class: 'ghost', id: 'pop-mirror' });
+  mirror.onclick = () => { $('v').classList.toggle('mirror'); syncPopBtns(); };
+  const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
+  const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
+  const plate = h('button', { class: 'ghost', id: 'pop-plate', onclick: () => { pop.hidden = true; shootPlate(); } }, '📷 拍背景');
+  pop.replaceChildren(
+    h('div', { class: 'rows' }, ...popRows()),
+    h('div', { class: 'psub', style: 'margin-top:6px' }, '畫面是別人在會議裡看到的樣子（沒有鏡像）'),
+    h('div', { class: 'btns' }, plate, mirror, adv, opt),
+    h('div', { class: 'psub', style: 'margin-top:6px' }, '拍背景：響指消失、瞬間移動用。按下後 3 秒內離開鏡頭。'));
+  syncPopBtns();
+}
+function syncPopBtns() {
+  const m = $('pop-mirror'); if (m) m.textContent = $('v').classList.contains('mirror') ? '取消鏡像' : '鏡像顯示';
+  const p = $('pop-plate'); if (p) p.disabled = !engine()?.pipelines.length;
+}
+// 拍背景（0.12.4，跟 Meet 面板的同一個功能）：倒數 3 秒後整張畫面當背景，倒數顯示在畫面中間
+function shootPlate() {
+  const e = engine(); if (!e?.scene) return;
+  e.scene.captureIn(3000);
+  const c = $('cue'), t0 = performance.now();
+  let last = 0;
+  c.hidden = false;
+  const tick = () => {
+    const left = Math.ceil((3000 - (performance.now() - t0)) / 1000);
+    if (left > 0) {
+      if (left !== last) { last = left; c.replaceChildren(h('b', {}, String(left)), h('span', {}, '請離開鏡頭範圍')); }
+      setTimeout(tick, 100);
+    } else {
+      c.replaceChildren(h('b', {}, '✓'), h('span', {}, '背景拍好了，可以回來了'));
+      setTimeout(() => { c.hidden = true; }, 1500);
+    }
+  };
+  tick();
+}
+$('pill').onclick = (ev) => { ev.stopPropagation(); const p = $('pop'); p.hidden = !p.hidden; if (!p.hidden) popFill(true); };
 document.addEventListener('click', (ev) => { if (!$('pop').hidden && !$('pop').contains(ev.target)) $('pop').hidden = true; });
 setInterval(pillUpdate, 200);
 
@@ -440,7 +475,22 @@ async function renderSaveBar() {
 }
 
 // ---------- 攝影機 ----------
+// 手機瀏覽器（尤其 iPhone）只允許在「使用者點擊的當下」啟動音效，之後觸發的效果才有聲音（0.12.4）。
+// 開攝影機那一下先解鎖；之後每次點畫面也檢查一次（來電、切 App 回來可能又被暫停）。
+function unlockAudio() {
+  const m = app()?.mixer; if (!m) return;
+  const ctx = m.ensure();
+  if (ctx.state !== 'running') ctx.resume();
+  if (!m._unlocked) {
+    m._unlocked = true;
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate), src = ctx.createBufferSource();
+    src.buffer = b; src.connect(ctx.destination); src.start(0);
+  }
+}
+document.addEventListener('pointerdown', () => { if (app()?.mixer?.ctx?.state !== 'running') unlockAudio(); }, { capture: true });
+
 $('go').onclick = async () => {
+  unlockAudio();
   $('err').textContent = '';
   try {
     const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
