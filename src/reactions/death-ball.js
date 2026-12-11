@@ -14,7 +14,7 @@ export default {
   },
   effect: {
     type: 'deathBall',
-    params: { chargeMs: 7000, maxR: 0.5, flyMs: 650, boomMs: 1800, cancelMs: 500, graceMs: 700 },
+    params: { chargeMs: 7000, maxR: 0.42, flyMs: 600, boomMs: 2000, cancelMs: 500, graceMs: 700 },
     sound: 'sound',
     soundFire: 'soundFire',
     fallbackSound: 'charge',

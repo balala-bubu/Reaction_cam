@@ -57,7 +57,7 @@
 | headSquash | 敲頭 → 頭被壓扁：頭頂往下壓、左右撐寬，冒出腫包和繞圈的星星，過一下像彈簧一樣彈回來 | `squash`：壓扁到原本高度的幾倍，預設 0.52；`squashMs`：壓扁維持多久才彈回來（毫秒），預設 1500；`bump`：腫包大小 0～1.5，預設 1（0＝不要腫包）；`cancelMs`：結束時星星淡掉要多久，預設 250 |
 | shadowClone | 影分身：結十字印，兩旁冒出跟著你動的分身，連續的煙帶纏繞著分身捲起來；再結一次印，分身冒煙消失 | `count`：分身幾個：2 或 4，預設 2；`spread`：分身離你多遠（人寬的幾倍），預設 0.9；`lag`：每個分身慢多少跟上（毫秒），預設 100；`outMs`：分身出現要多久，預設 700；`inMs`：分身消失要多久，預設 700 |
 | customShow | 自訂動作的呈現方式：popup 彈出、full 全螢幕、fly 從旁邊飛進來、follow 跟著手 | `mode`：popup / full / fly / follow；`durationMs`：長度，預設 2200；`size`：圖片大小（畫面高的幾倍），預設 0.6；`side`：fly 從哪邊來：left / right / bottom；`label`：沒有圖片時顯示的文字 |
-| deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色能量球（平塗 2D 特效風）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.5（比畫面還大也可以）；`flyMs`：飛出去要多久（最大的球），預設 650；小球比較快；`boomMs`：爆炸多久，預設 1800；`cancelMs`：取消時散掉要多久，預設 500 |
+| deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色發光能量球（照亮整個畫面、電弧、電漿流動）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.42；`flyMs`：飛出去要多久（最大的球），預設 600；小球比較快；`boomMs`：爆炸多久，預設 2000；`cancelMs`：取消時散掉要多久，預設 500 |
 
 內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof
 
