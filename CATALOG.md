@@ -69,7 +69,7 @@
 | ear-listen | 手放耳朵旁 → 在聽 | handToEar（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | shaka-cat | 🤙 手勢 → 酷貓咪 | shaka（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | cinema-hands | 雙手舉高 → Absolute Cinema | handsUp（維持 200ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
-| laugh-up | 仰頭大笑 → 大笑 | headTiltUp ＋ laugh（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
+| laugh-up | 仰頭大笑 → 奶蛙大笑 | headTiltUp ＋ laugh（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | me-shocked | 指自己＋張嘴 → 我？ | pointAtSelf ＋ mouthOpen（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | punch-scream | 出拳＋尖叫 → 嘲諷貓咪 | fistPunch ＋ mouthOpen（維持 120ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | snap-vanish | 彈響指 → 化成灰消失／再彈回來 | snap（維持 0ms，冷卻 1500ms） | dust | threshold(range)、needSound(toggle)、sound(audio)、soundBack(audio) |

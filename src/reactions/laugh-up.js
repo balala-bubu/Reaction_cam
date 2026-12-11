@@ -1,8 +1,8 @@
-// 反應：仰頭大笑 → 大笑
+// 反應：仰頭大笑 → 奶蛙大笑
 export default {
   id: 'laugh-up',
-  asset: '仰頭大笑', // 素材資料夾裡的檔名（例如 素材/仰頭大笑.jpg、素材/仰頭大笑.mp3）
-  name: '仰頭大笑 → 大笑',
+  asset: '奶蛙大笑', // 素材資料夾裡的檔名（例如 素材/奶蛙大笑.jpg、素材/奶蛙大笑.mp3）
+  name: '仰頭大笑 → 奶蛙大笑',
   trigger: { all: [{ detector: 'headTiltUp' }, { detector: 'laugh' }], holdMs: 150, cooldownMs: 2500 },
   effect: {
     type: 'popupImage',
