@@ -1,8 +1,8 @@
 // 觸發器：元氣彈——雙手張開、高舉過頭（手掌明顯比頭頂高）＝集氣；手一起用力往下／往旁邊揮＝丟出去
-//   集氣（score）：兩隻手都張開（至少 3 根手指伸直）、手掌中心比額頭（點 10）高 ≥ 0.75 臉長、兩手分開（不碰在一起）。
-//     手常常超出畫面上緣抓不到 → 身體模型備援（反應 trigger.all 要加 poseReady）：兩手肘比肩膀高、兩手腕比鼻子高 ≥ 1.1 肩寬、分開 ≥ 1 肩寬。
+//   集氣（score）：兩隻手都張開（至少 3 根手指伸直）、手掌中心比額頭（點 10）高 ≥ 0.9 臉長、兩手分開（不碰在一起）。
+//     手常常超出畫面上緣抓不到 → 身體模型備援（反應 trigger.all 要加 poseReady）：兩手肘比肩膀高、兩手腕比鼻子高 ≥ 1.2 肩寬、分開 ≥ 1 肩寬。
 //   丟出去（info.push）：集氣中（或剛放掉 win 毫秒內）兩手中點 0.4 秒內移動 ≥ swing 個手掌長：
-//     主要往下（往前丟的動作）＝砸向螢幕（aim k 0）；往旁邊＝往那個方向丟（k 1）。手掌變大 ≥ grow 倍也算砸向螢幕。
+//     只有往下揮才算（0.14.1 使用者要求；往下 ≥ 左右 0.8 倍）＝砸向螢幕（aim k 0）。往旁邊揮、往前推都不丟。
 //     揮太快手不見、不見前已經在快速移動也算。
 //   info.ball：兩手中間、指尖上方（x、y 乘畫面高度就是像素），r＝手掌長。
 // 跟別的反應分開：
@@ -18,14 +18,13 @@ export default {
   name: 'spiritBomb',
   needs: 'hands',
   fastHands: true,
-  description: '元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕、往旁邊揮＝往那邊丟（info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady）',
+  description: '元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕（只有往下揮才算，info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady）',
   params: {
     swing: '揮多遠才算丟出去（幾個手掌長，0.4 秒內），預設 1.5',
-    grow: '往鏡頭丟：0.4 秒內手掌變大幾倍，預設 1.35',
     window: '手放下後多久內揮出去還算（毫秒），預設 900',
   },
   create(params = {}) {
-    const swing = params.swing ?? 1.5, grow = params.grow ?? 1.35, win = params.window ?? 900;
+    const swing = params.swing ?? 1.5, win = params.window ?? 900;
     let hist = [], lastCharge = -Infinity, ball = null;
     const reset = () => { hist = []; lastCharge = -Infinity; ball = null; };
     return {
@@ -45,7 +44,7 @@ export default {
           x /= 5; y /= 5;
           const ext = TIPS.filter(([t, p]) => dist(H(t), w) > dist(H(p), w) * 1.1).length;
           const tipY = Math.min(...[4, 8, 12, 16, 20].map((i) => H(i)[1]));
-          const high = top && fh > 0 ? ramp((top[1] - y) / fh, 0.4, 0.75) : ramp(y, 0.3, 0.15);
+          const high = top && fh > 0 ? ramp((top[1] - y) / fh, 0.5, 0.9) : ramp(y, 0.3, 0.15);
           return { c: [x, y], palm, ext, high, tipY, tips: [8, 12, 16].map(H), s: Math.min(high, ramp(ext, 2, 3)) };
         }).sort((p, q) => q.s - p.s);
         if (hs.length >= 2) {
@@ -71,7 +70,7 @@ export default {
           const elUp = (shY - Math.max(e1[1], e2[1])) / S;
           const d = Math.hypot(w1[0] - w2[0], w1[1] - w2[1]) / S;
           const lift = Math.min(e1[1] - w1[1], e2[1] - w2[1]) / S; // 手腕在手肘上面（手臂往上伸直）
-          poseS = 0.95 * Math.min(ramp(high, 0.8, 1.1), ramp(elUp, 0.05, 0.3), ramp(d, 0.8, 1.05), ramp(lift, 0.2, 0.45), ramp(Math.min(vis(13), vis(14)), 0.2, 0.5));
+          poseS = 0.95 * Math.min(ramp(high, 0.9, 1.2), ramp(elUp, 0.1, 0.35), ramp(d, 0.8, 1.05), ramp(lift, 0.2, 0.45), ramp(Math.min(vis(13), vis(14)), 0.2, 0.5));
           pm = { c: [(w1[0] + w2[0]) / 2, (w1[1] + w2[1]) / 2], palm: S * 0.35, tipY: Math.min(w1[1], w2[1]) - S * 0.35 };
           ptxt = `・身體 ${poseS.toFixed(2)}`;
         }
@@ -93,16 +92,13 @@ export default {
           const ref = Math.max(o.palm, m.palm * 0.7);
           const charged = now - lastCharge <= win && ball;
           moveTxt = ` · 揮 ${(d / ref).toFixed(1)}`;
-          if (charged && useHands && hist.length >= 2 && o.src === 'h' && m.palm >= o.palm * grow) { push = true; aim = { dx: 0, dy: 1, k: 0 }; }
-          else if (charged && d / ref >= swing) {
-            push = true;
-            aim = dy > Math.abs(dx) * 0.8 ? { dx: dx / d, dy: dy / d, k: 0 } : { dx: dx / d, dy: dy / d, k: 1 };
-          }
+          // 0.14.1（使用者）：只有往下揮才丟出去（往旁邊揮、往前推都不算）
+          if (charged && d / ref >= swing && dy > Math.abs(dx) * 0.8) { push = true; aim = { dx: dx / d, dy: dy / d, k: 0 }; }
         } else if (hist.length >= 2 && now - lastCharge <= win && ball) {
           // 揮太快手不見了：不見之前已經在快速移動 → 算丟出去
           const o = hist[0], l = hist[hist.length - 1];
           const dx = l.x - o.x, dy = l.y - o.y, d = Math.hypot(dx, dy);
-          if (d / o.palm >= swing * 0.5) { push = true; aim = dy > Math.abs(dx) * 0.8 ? { dx: dx / d, dy: dy / d, k: 0 } : { dx: dx / d, dy: dy / d, k: 1 }; }
+          if (d / o.palm >= swing * 0.5 && dy > Math.abs(dx) * 0.8) { push = true; aim = { dx: dx / d, dy: dy / d, k: 0 }; }
           hist = [];
         } else hist = [];
         if (push) { lastCharge = -Infinity; hist = []; }

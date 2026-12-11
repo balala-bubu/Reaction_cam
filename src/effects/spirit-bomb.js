@@ -19,7 +19,7 @@ export default {
   description: '元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉',
   params: {
     chargeMs: '集氣多久長到最大，預設 8000',
-    maxR: '最大的球半徑（畫面高的幾倍），預設 0.4',
+    maxR: '最大的球半徑（畫面高的幾倍），預設 0.85（直徑比畫面還高）',
     flyMs: '飛出去要多久（最大的球），預設 700；小球比較快',
     boomMs: '爆炸多久，預設 2200',
     cancelMs: '取消時散掉要多久，預設 600',
@@ -37,7 +37,7 @@ export default {
     const dt = Math.min(0.1, S.last != null ? (now - S.last) / 1000 : 1 / 30);
     S.last = now;
     const phase = assets.phase || 'charge';
-    const minR = h * 0.03, maxR = h * (o.maxR ?? 0.4);
+    const minR = h * 0.03, maxR = h * (o.maxR ?? 0.85);
     const radius = (p) => minR + (maxR - minR) * Math.pow(p, 0.8);
 
     // 兩手上方的位置：平滑跟著手
@@ -55,7 +55,7 @@ export default {
       S.p = p;
       const r = radius(p);
       // 球浮在指尖上方；手在畫面上緣時球可以超出畫面一半（像從天上壓下來）
-      S.x = S.tx; S.y = Math.max(S.ty - r * 0.95, r * 0.15 - r * 0.35 * smooth(p, 0.3, 1));
+      S.x = S.tx; S.y = Math.max(S.ty - r * 0.95, r * 0.15 - r * 0.5 * smooth(p, 0.3, 1));
       S.r = r;
       shake(ctx, w, h, S, h * (0.0015 + 0.009 * p * p));
       const pulse = 0.92 + 0.08 * Math.sin(now * 0.012) + 0.04 * (Math.random() - 0.5);
@@ -216,7 +216,7 @@ function focusLines(ctx, w, h, S, r, a, n, now) {
   const seed = Math.floor(now / 70);
   if (S.flT !== seed || !S.fl || S.fl.length !== n) {
     S.flT = seed;
-    S.fl = Array.from({ length: n }, () => ({ ang: Math.random() * TAU, in: 1.15 + Math.pow(Math.random(), 1.5) * 1.6, wd: 0.004 + Math.random() * 0.012, a: 0.4 + Math.random() * 0.6 }));
+    S.fl = Array.from({ length: n }, () => ({ ang: Math.random() * TAU, in: 1.05 + Math.pow(Math.random(), 1.5) * 1.6 * (1 - 0.7 * clamp01(r / h)), wd: 0.004 + Math.random() * 0.012, a: 0.4 + Math.random() * 0.6 }));
   }
   const L = Math.hypot(w, h) * 1.2;
   ctx.save();
@@ -271,7 +271,7 @@ function crystals(ctx, w, h, S, dt, p, r, alpha = 1) {
       let x, y;
       if (u < 0.5) { x = Math.random() * w; y = h * (1.02 + Math.random() * 0.08); }
       else if (u < 0.65) { x = Math.random() < 0.5 ? -w * 0.03 : w * 1.03; y = h * (0.25 + Math.random() * 0.75); }
-      else { const a = Math.random() * TAU, d = r * (1.3 + Math.random() * 1.8) + h * 0.03; x = S.x + Math.cos(a) * d; y = S.y + Math.sin(a) * d; }
+      else { const a = Math.random() * TAU, d = r * (1.05 + Math.random() * (1.8 - 1.2 * clamp01(r / h))) + h * 0.03; x = S.x + Math.cos(a) * d; y = S.y + Math.sin(a) * d; }
       const dx = S.x - x, dy = S.y - y, len = Math.hypot(dx, dy) || 1;
       const bend = (Math.random() - 0.5) * 0.7 * len; // 彎曲的路徑（像被吸過去）
       S.cry.push({
@@ -353,6 +353,8 @@ function plasma(S, now, p) {
 function drawBall(ctx, S, x, y, r, a, now, p) {
   if (r < 0.5 || a <= 0.01) return;
   const R = r * (1 + 0.03 * Math.sin(now * 0.025) + 0.02 * (Math.random() - 0.5));
+  // 0.14.1 球可以比畫面還大：越大本體越透明，才看得到底下的人（不然整個畫面過曝變白）
+  a *= 1 / (1 + 1.4 * Math.max(0, R / ctx.canvas.height - 0.3));
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   let g = ctx.createRadialGradient(x, y, R * 0.7, x, y, R * 2.6);

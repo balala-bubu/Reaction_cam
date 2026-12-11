@@ -37,7 +37,7 @@
 | poseReady | pose | 輔助用：永遠 1 分，讓同一個反應的手部觸發器可以讀身體姿勢模型 | — |
 | customPose | hands | 自訂動作：跟錄好的姿勢模板比對（手形＋手的位置、表情、身體） | `tpl`：錄製時產生的模板 |
 | deathBall | hands | 死亡球：單手食指朝上舉過頭＝集氣；手用力一甩＝往甩的方向丟出去（往鏡頭推＝丟向螢幕）（info.push、info.aim） | `swing`：甩多遠才算丟出去（幾個手掌長，0.35 秒內），預設 1.4；`grow`：往鏡頭丟：0.35 秒內手掌變大幾倍，預設 1.35；`window`：食指放下後多久內甩出去還算（毫秒），預設 800 |
-| spiritBomb | hands | 元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕、往旁邊揮＝往那邊丟（info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady） | `swing`：揮多遠才算丟出去（幾個手掌長，0.4 秒內），預設 1.5；`grow`：往鏡頭丟：0.4 秒內手掌變大幾倍，預設 1.35；`window`：手放下後多久內揮出去還算（毫秒），預設 900 |
+| spiritBomb | hands | 元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕（只有往下揮才算，info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady） | `swing`：揮多遠才算丟出去（幾個手掌長，0.4 秒內），預設 1.5；`window`：手放下後多久內揮出去還算（毫秒），預設 900 |
 
 ## 效果 effects/
 
@@ -59,7 +59,7 @@
 | shadowClone | 影分身：結十字印，兩旁冒出跟著你動的分身，連續的煙帶纏繞著分身捲起來；再結一次印，分身冒煙消失 | `count`：分身幾個：2 或 4，預設 2；`spread`：分身離你多遠（人寬的幾倍），預設 0.9；`lag`：每個分身慢多少跟上（毫秒），預設 100；`outMs`：分身出現要多久，預設 700；`inMs`：分身消失要多久，預設 700 |
 | customShow | 自訂動作的呈現方式：popup 彈出、full 全螢幕、fly 從旁邊飛進來、follow 跟著手 | `mode`：popup / full / fly / follow；`durationMs`：長度，預設 2200；`size`：圖片大小（畫面高的幾倍），預設 0.6；`side`：fly 從哪邊來：left / right / bottom；`label`：沒有圖片時顯示的文字 |
 | deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色發光能量球（照亮整個畫面、電弧、電漿流動）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.42；`flyMs`：飛出去要多久（最大的球），預設 600；小球比較快；`boomMs`：爆炸多久，預設 2000；`cancelMs`：取消時散掉要多久，預設 500 |
-| spiritBomb | 元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 8000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.4；`flyMs`：飛出去要多久（最大的球），預設 700；小球比較快；`boomMs`：爆炸多久，預設 2200；`cancelMs`：取消時散掉要多久，預設 600 |
+| spiritBomb | 元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 8000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.85（直徑比畫面還高）；`flyMs`：飛出去要多久（最大的球），預設 700；小球比較快；`boomMs`：爆炸多久，預設 2200；`cancelMs`：取消時散掉要多久，預設 600 |
 
 內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof
 
@@ -92,4 +92,4 @@
 | head-bonk | 大力敲自己的頭 → 頭被壓扁 | headBonk（維持 0ms，冷卻 600ms） | headSquash | drop(range)、sound(audio)、soundBack(audio) |
 | shadow-clone | 兩手食指交叉成十字 → 影分身／再結一次收回 | crossSign ＋ poseReady（維持 200ms，冷卻 800ms） | shadowClone | threshold(range)、sound(audio)、soundBack(audio) |
 | death-ball | 食指舉過頭 → 死亡球（越集越大，手一甩丟出去） | deathBall（維持 300ms，冷卻 1500ms） | deathBall | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
-| spirit-bomb | 雙手高舉過頭 → 元氣彈（越集越大，往下揮丟出去） | spiritBomb ＋ poseReady（維持 350ms，冷卻 1500ms） | spiritBomb | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
+| spirit-bomb | 雙手高舉過頭 → 元氣彈（越集越大，往下揮丟出去） | spiritBomb ＋ poseReady（維持 500ms，冷卻 1500ms） | spiritBomb | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
