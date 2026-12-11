@@ -15,6 +15,7 @@ import neonMark from './neon-mark.js';
 import headSquash from './head-squash.js';
 import shadowClone from './shadow-clone.js';
 import customShow from './custom-show.js';
-const list = [popupImage, dust, teleport, kamehameha, gearThird, spiderWeb, fingerGun, floatUp, otherWorld, claws, bubble, neonMark, headSquash, shadowClone, customShow];
+import deathBall from './death-ball.js';
+const list = [popupImage, dust, teleport, kamehameha, gearThird, spiderWeb, fingerGun, floatUp, otherWorld, claws, bubble, neonMark, headSquash, shadowClone, customShow, deathBall];
 export const effects = Object.fromEntries(list.map((e) => [e.name, e]));
 export default list;

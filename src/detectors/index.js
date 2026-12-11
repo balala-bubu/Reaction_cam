@@ -32,6 +32,7 @@ import headBonk from './head-bonk.js';
 import crossSign from './cross-sign.js';
 import poseReady from './pose-ready.js';
 import customPose from './custom-pose.js';
-const list = [oneBrowRaise, mouthOpen, smile, handsOnHead, pointingUp, handToEar, shaka, handsUp, headTiltUp, laugh, pointAtSelf, fistPunch, snap, twoFingersForehead, kamehameha, thumbBlow, spiderWeb, fingerGun, mouthClosed, handsBehindHead, handsNotInFront, fingerFrame, handsOverlapBack, wristsTogether, clawFlick, okBubble, armsCircle, armsCross, headBonk, crossSign, poseReady, customPose];
+import deathBall from './death-ball.js';
+const list = [oneBrowRaise, mouthOpen, smile, handsOnHead, pointingUp, handToEar, shaka, handsUp, headTiltUp, laugh, pointAtSelf, fistPunch, snap, twoFingersForehead, kamehameha, thumbBlow, spiderWeb, fingerGun, mouthClosed, handsBehindHead, handsNotInFront, fingerFrame, handsOverlapBack, wristsTogether, clawFlick, okBubble, armsCircle, armsCross, headBonk, crossSign, poseReady, customPose, deathBall];
 export const detectors = Object.fromEntries(list.map((d) => [d.name, d]));
 export default list;

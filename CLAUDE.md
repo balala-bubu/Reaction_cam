@@ -166,3 +166,7 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - **存檔資料夾**（`lib/save-folder.js`）：使用者說「圖片關掉就不見」——chrome.storage 在「移除擴充」時會被清空。File System Access：試鏡頁最下面選資料夾（handle 存 IndexedDB），每次 save 後 1.5 秒寫 `reaction-cam-存檔.json`（跟舊的備份檔同格式）；重開瀏覽器可能要按「允許」；storage 是空的時候顯示「從存檔資料夾找回素材」。只有擴充頁面能寫（Meet 面板改的門檻在下次開試鏡頁時同步）。
 - 0.12.15：點詳細頁左上角的圖（或設定裡的按鈕）→ 跳出視窗（openViewModal）編輯大小位置，取代內嵌的編輯器。
 - 0.12.12：試鏡頁的反應設定加回「彈出圖片的大小與位置」（lib/view-editor.js，跟設定頁同格式 reactions[id][圖片欄位+View]；▶ 預覽彈出效果＋音效）。
+
+## 0.13.0：死亡球（弗力札大招）
+- 反應 `death-ball`（asset 死亡球，priority 3 壓過猴子）＝觸發器 `deathBall`（fastHands：食指朝上＋手掌中心比額頭高＝集氣；集氣後 0.8 秒內同一隻手 0.35 秒移動 ≥1.4 掌＝往那方向丟 aim k1；手掌變大 1.35 倍＝往鏡頭 k0；甩太快手不見、不見前已移動 ≥0.7 掌也算）× 效果 `deathBall`（continuous、blocksOthers）。測試 `node test/death-ball.test.mjs`。
+- 效果畫法照使用者給的 2D 特效教學（Meteor FX 6 層）：平塗＋硬邊陰影的球、鋸齒能量、月牙甩尾、手畫歪橢圓環、飛行時橘黃火焰尾巴＋空氣環、爆炸紅色短線火花＋青色星芒；形狀每 1/12 秒換一次（一拍二）。最大球半徑 maxR 0.5 畫面高、chargeMs 7000。**待使用者實測：甩的靈敏度、舉高判斷。**

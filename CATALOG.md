@@ -36,6 +36,7 @@
 | crossSign | hands | 結十字印（兩手食指交叉成十字，中指一起伸也可以）；結一次算一次，要放開再結才會再觸發 | `latch`：結好之後多久內算成立（毫秒），預設 1200；之後要放開再結一次 |
 | poseReady | pose | 輔助用：永遠 1 分，讓同一個反應的手部觸發器可以讀身體姿勢模型 | — |
 | customPose | hands | 自訂動作：跟錄好的姿勢模板比對（手形＋手的位置、表情、身體） | `tpl`：錄製時產生的模板 |
+| deathBall | hands | 死亡球：單手食指朝上舉過頭＝集氣；手用力一甩＝往甩的方向丟出去（往鏡頭推＝丟向螢幕）（info.push、info.aim） | `swing`：甩多遠才算丟出去（幾個手掌長，0.35 秒內），預設 1.4；`grow`：往鏡頭丟：0.35 秒內手掌變大幾倍，預設 1.35；`window`：食指放下後多久內甩出去還算（毫秒），預設 800 |
 
 ## 效果 effects/
 
@@ -56,6 +57,7 @@
 | headSquash | 敲頭 → 頭被壓扁：頭頂往下壓、左右撐寬，冒出腫包和繞圈的星星，過一下像彈簧一樣彈回來 | `squash`：壓扁到原本高度的幾倍，預設 0.52；`squashMs`：壓扁維持多久才彈回來（毫秒），預設 1500；`bump`：腫包大小 0～1.5，預設 1（0＝不要腫包）；`cancelMs`：結束時星星淡掉要多久，預設 250 |
 | shadowClone | 影分身：結十字印，兩旁冒出跟著你動的分身，連續的煙帶纏繞著分身捲起來；再結一次印，分身冒煙消失 | `count`：分身幾個：2 或 4，預設 2；`spread`：分身離你多遠（人寬的幾倍），預設 0.9；`lag`：每個分身慢多少跟上（毫秒），預設 100；`outMs`：分身出現要多久，預設 700；`inMs`：分身消失要多久，預設 700 |
 | customShow | 自訂動作的呈現方式：popup 彈出、full 全螢幕、fly 從旁邊飛進來、follow 跟著手 | `mode`：popup / full / fly / follow；`durationMs`：長度，預設 2200；`size`：圖片大小（畫面高的幾倍），預設 0.6；`side`：fly 從哪邊來：left / right / bottom；`label`：沒有圖片時顯示的文字 |
+| deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色能量球（平塗 2D 特效風）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.5（比畫面還大也可以）；`flyMs`：飛出去要多久（最大的球），預設 650；小球比較快；`boomMs`：爆炸多久，預設 1800；`cancelMs`：取消時散掉要多久，預設 500 |
 
 內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof
 
@@ -87,3 +89,4 @@
 | mark-x | 雙手在胸前交叉 → 螢光 X | armsCross（維持 250ms，冷卻 1500ms） | neonMark | threshold(range)、sound(audio) |
 | head-bonk | 大力敲自己的頭 → 頭被壓扁 | headBonk（維持 0ms，冷卻 600ms） | headSquash | drop(range)、sound(audio)、soundBack(audio) |
 | shadow-clone | 兩手食指交叉成十字 → 影分身／再結一次收回 | crossSign ＋ poseReady（維持 200ms，冷卻 800ms） | shadowClone | threshold(range)、sound(audio)、soundBack(audio) |
+| death-ball | 食指舉過頭 → 死亡球（越集越大，手一甩丟出去） | deathBall（維持 300ms，冷卻 1500ms） | deathBall | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
