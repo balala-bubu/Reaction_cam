@@ -1,0 +1,81 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>響指消失：逐格畫面測試</title></head>
+<body style="background:#111">
+<script>
+// 不用攝影機、不看速度：用畫的假房間＋假人，一格一格跑特效，把指定時間的畫面存下來給 Claude 看。
+// 遮罩直接用畫人的形狀（故意晚 3 格，模擬人像模型延遲）。
+window.testState = { ready: true };
+const W = 640, H = 360;
+function room(x) {
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#96a0b9'); g.addColorStop(1, '#bcbdcd');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#785f46'; x.fillRect(0, 250, W, H - 250);
+  x.fillStyle = '#3c5a8c'; x.fillRect(40, 60, 120, 140); x.fillStyle = '#e6c878'; x.fillRect(55, 75, 90, 110);
+  x.fillStyle = '#5a3c28'; x.fillRect(470, 120, 130, 12);
+  ['#c83c3c', '#3ca05a', '#465ac8', '#dcb428'].forEach((c, i) => { x.fillStyle = c; x.fillRect(480 + i * 28, 82, 20, 38); });
+  x.fillStyle = '#328c3c'; x.beginPath(); x.arc(540, 225, 30, 0, 7); x.fill();
+  x.strokeStyle = '#8a8fa3'; x.lineWidth = 2; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(200 + i * 45, 0); x.lineTo(200 + i * 45, 250); x.stroke(); }
+}
+function person(x, cx, s = 1, maskOnly = false) {
+  x.save(); x.scale(s, s);
+  const ell = (X, Y, rx, ry) => { x.beginPath(); x.ellipse(X, Y, rx, ry, 0, 0, 7); x.fill(); };
+  x.fillStyle = maskOnly ? '#fff' : '#c81e28';
+  x.save(); x.beginPath(); x.rect(0, 170, W, H); x.clip(); ell(cx, 300, 95, 120); x.restore();
+  if (!maskOnly) { x.fillStyle = 'rgba(0,0,0,.15)'; for (let y = 170; y < H; y += 24) { x.save(); x.beginPath(); x.ellipse(cx, 300, 95, 120, 0, 0, 7); x.clip(); x.fillRect(0, y, W, 12); x.restore(); } }
+  x.fillStyle = maskOnly ? '#fff' : '#ebbea0'; x.fillRect(cx - 18, 150, 36, 35); ell(cx, 115, 38, 48);
+  x.fillStyle = maskOnly ? '#fff' : '#281c14'; x.save(); x.beginPath(); x.rect(0, 0, W, 100); x.clip(); ell(cx, 95, 40, 34); x.restore();
+  x.restore();
+}
+const toUrl = async (c) => { const b = await c.convertToBlob(); return await new Promise((z) => { const r = new FileReader(); r.onload = () => z(r.result); r.readAsDataURL(b); }); };
+
+window.runOffline = async (shots) => {
+  const e = window.__reactionCam.engine, sc = e.scene;
+  const out = new OffscreenCanvas(W, H), ctx = out.getContext('2d');
+  const mk = new OffscreenCanvas(384, 216), mx = mk.getContext('2d', { willReadFrequently: true });
+  const q = [];
+  const pos = (t) => 320 + 70 * Math.sin(t / 1000 * 0.9);
+  let now = 1e6;
+  const frame = (t) => {
+    const cx = pos(t);
+    room(ctx); person(ctx, cx);
+    mx.clearRect(0, 0, 384, 216); person(mx, cx, 384 / W, true);
+    const d = mx.getImageData(0, 0, 384, 216).data, m = new Uint8Array(384 * 216);
+    for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3];
+    q.push(m); if (q.length > 3) sc.setMask({ data: q.shift(), w: 384, h: 216 }, now, true);
+    sc.observe(out, W, H, now);
+  };
+  // 1. 先學 6 秒背景（人左右晃）
+  let t = 0;
+  for (; t < 6000; t += 33) { now += 33; frame(t); }
+  const res = { known: sc.known, imgs: {} };
+  const id = shots.id || 'snap-vanish';
+  const st = e.states.find((s) => s.r.id === id);
+  const snapAt = async (label) => { res.imgs[label] = await toUrl(out); };
+  res.imgs['0-原本'] = await toUrl(out);
+  console.log('進度：學完背景', performance.now() | 0);
+  // 2. 消失
+  e.fire(id, now);
+  const a = e.active[0];
+  for (let k = 0; k <= 4400; k += 33) {
+    now += 33; t += 33; frame(t); e.hasActive(now); e.render(ctx, W, H, now);
+    for (const s of shots.out) if (k <= s && s < k + 33) await snapAt(`1-消失-${String(s).padStart(4, '0')}`);
+  }
+  res.phaseAfterOut = a.phase; console.log('進度：消失完', performance.now() | 0);
+  // 3. 隱形中（人繼續動）
+  for (let k = 0; k <= 2000; k += 33) {
+    now += 33; t += 33; frame(t); e.hasActive(now); e.render(ctx, W, H, now);
+    if (k === 990 || k === 1980) await snapAt(`2-隱形-${k}`);
+  }
+  // 4. 回來
+  e.lockUntil = 0; st.cooldownUntil = 0;
+  e.fire(id, now);
+  for (let k = 0; k <= 3500; k += 33) {
+    now += 33; t += 33; frame(t); const act = e.hasActive(now); if (act) e.render(ctx, W, H, now);
+    for (const s of shots.in) if (k <= s && s < k + 33) await snapAt(`3-回來-${String(s).padStart(4, '0')}`);
+  }
+  res.phaseAfterIn = e.vanishPhase();
+  res.errors = e.errors;
+  return res;
+};
+</script>
+</body></html>

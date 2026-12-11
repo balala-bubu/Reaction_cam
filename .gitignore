@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-test/
+dist-web/
+out/
+__pycache__/
+*.y4m

@@ -1,0 +1,34 @@
+// 設定的結構與預設值。popup、bridge、page 共用。
+// 每個反應的設定放在 reactions[反應id] 底下，由反應檔案裡的 settings 欄位決定有哪些項。
+import reactions from '../reactions/index.js';
+
+export const STORAGE_KEY = 'rcSettings';
+
+export function defaultSettings() {
+  const s = {
+    enabled: true,      // 總開關
+    showDebug: true,    // Meet 畫面右上角的除錯面板（只有你看得到）
+    mixAudio: true,     // 把音效混進麥克風，讓會議裡的人也聽到
+    monitorVolume: 0.6, // 自己喇叭聽到的音效音量（0 = 只給別人聽）
+    holdMs: 250,        // 動作要維持多久才觸發（毫秒）；太容易誤觸就調高
+    reactions: {},
+    custom: [],         // 0.12.0 自訂動作（lib/custom.js）
+  };
+  for (const r of reactions) {
+    s.reactions[r.id] = { enabled: true };
+    for (const f of r.settings || []) s.reactions[r.id][f.key] = f.default ?? null;
+  }
+  return s;
+}
+
+// 把舊版設定補齊成新版（新增反應時不會丟掉已上傳的素材）
+export function mergeSettings(saved) {
+  const d = defaultSettings();
+  if (!saved) return d;
+  const out = { ...d, ...saved, reactions: { ...d.reactions } };
+  for (const id of Object.keys(d.reactions)) out.reactions[id] = { ...d.reactions[id], ...(saved.reactions?.[id] || {}) };
+  // 自訂動作的設定（圖片、音效、門檻）也要留著
+  out.custom = Array.isArray(saved.custom) ? saved.custom : [];
+  for (const c of out.custom) out.reactions[c.id] = { enabled: true, threshold: 0.5, image: null, sound: null, ...(saved.reactions?.[c.id] || {}) };
+  return out;
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Reaction Cam 試鏡</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body data-rc-no-debug class="cat-meme">
+<div id="app" class="home">
+  <header class="top">
+    <div class="brand">Reaction Cam</div>
+    <div id="saved" class="saved" aria-live="polite"></div>
+  </header>
+
+  <div class="layout">
+    <aside id="detail" class="detail" aria-label="反應設定"></aside>
+
+    <section class="stage-col">
+      <div class="stage" id="stage">
+        <video id="v" autoplay muted playsinline></video>
+        <div class="start" id="start">
+          <button id="go" class="primary">開啟攝影機與麥克風</button>
+          <div class="hint">瀏覽器會問你要不要允許，請按允許</div>
+          <div class="err" id="err"></div>
+        </div>
+        <button id="pill" class="pill" aria-haspopup="true"><b class="dot"></b><span>還沒開攝影機</span></button>
+        <div id="pop" class="pop" hidden></div>
+        <div id="hud" class="hud" hidden></div>
+        <div id="cue" class="cue" hidden></div>
+      </div>
+    </section>
+
+    <section id="home" class="home-col">
+      <nav class="cats">
+        <button id="prev" class="arrow" aria-label="上一個類別">‹</button>
+        <div class="cat-title"><small id="cat-sub"></small><span id="cat-name"></span></div>
+        <button id="next" class="arrow" aria-label="下一個類別">›</button>
+      </nav>
+      <div class="dots" id="dots"></div>
+      <div id="grid" class="grid"></div>
+      <div id="savebar" class="savebar"></div>
+    </section>
+  </div>
+</div>
+<script src="preview.js"></script>
+</body>
+</html>

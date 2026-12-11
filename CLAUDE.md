@@ -1,0 +1,164 @@
+# Reaction Cam（給 Claude 的專案說明）
+
+Chrome 擴充（MV3），在 Google Meet 裡依表情/手勢觸發畫面特效與音效。Mac、Windows 都用同一份。
+**擴充是主要產品**；另有試玩網站版（GitHub Pages），跟擴充同一份程式碼，見下面「GitHub 與網站版」。
+
+## GitHub 與網站版（0.12.1）
+- repo：balala-bubu/Reaction_cam（公開）。推到 main → GitHub Actions（`.github/workflows/build.yml`）自動：跑 test/*.test.mjs → 建置 → 擴充 zip 放到 Releases（tag = v＋manifest 版本，同版本會覆蓋檔案）→ 網站部署到 Pages。**Claude 不用自己打包、傳 zip、發布網站**，推上去就好。
+- 擴充 zip 下載：https://github.com/balala-bubu/Reaction_cam/releases/latest/download/reaction-cam-extension.zip
+- 網站版：`node scripts/build.mjs --web` → dist-web/（試鏡頁當首頁 index.html、設定頁 options.html、偵測器）。`src/web/chrome-shim.js` 是假的 chrome.* API（storage 存 IndexedDB），**其他程式不用為網站版改**。唯一的分支是建置旗標 `__WEB__`（目前只在 detector-client 的來源檢查用到）。
+- **網站版不另外測試**（使用者決定）：只靠 Actions 確認建得起來。使用者回報網站版有問題才修。
+- 本機打包：`python3 scripts/package.py` → out/reaction-cam-extension.zip（Python zipfile，中文檔名不亂碼）。
+接新需求時：先讀本檔案 + `CATALOG.md`（能力目錄），**不要**通讀整個 src。
+
+## 架構（每一幀）
+採集 → 感知 → 判定 → 渲染 → 輸出
+- `src/page/main.js`（Meet 網頁 MAIN world，document_start）：換掉 `getUserMedia`。
+- `src/page/video-pipeline.js`：MediaStreamTrackProcessor/Generator 包視訊軌；沒特效時原幀直送。
+- `src/page/audio-mixer.js`：每條麥克風各自一個 MediaStreamDestination，音效混進去送給會議，並在本機小聲播放。
+- `src/detector/detector.js`：跑在擴充自己的 iframe（`detector.html`），避開 Meet 的 CSP；MediaPipe FaceLandmarker（關鍵點 478 + 表情係數 52）。頁面用 MessageChannel 送 384px 寬 ImageBitmap，最多 15 次/秒。
+- `src/page/engine.js`：分數 ≥ 門檻並維持 holdMs → 觸發；冷卻從效果結束起算；`teach()` 做「教它認我的動作」。
+- `src/page/debug-panel.js`：Meet 右上角面板（Alt+Shift+R），只有本人看得到。
+- `src/bridge/bridge.js`：隔離世界內容指令碼，插入偵測 iframe、轉送 chrome.storage 設定。
+- `src/preview/preview.js` + `extension/preview.html`：試鏡頁，同一份 bridge + page 程式碼跑在擴充頁面裡，不用進 Meet。
+- `src/popup/popup.js`：設定彈窗/分頁，**依 reactions/*.js 的 settings 欄位自動生成**。
+
+## 三個可擴充的庫（新增功能 = 只動這裡）
+- `src/reactions/*.js`：一個反應一個檔案（trigger + effect + settings），登記在 `reactions/index.js`。
+- `src/detectors/*.js`：觸發器，`create(params) → { update(frame) → {score, info}, reset() }`；`frame.face = {pts: Float32Array(x,y,z…), blend: {名稱: 分數}, aspect}`。登記在 `detectors/index.js`。
+- `src/effects/*.js`：效果，`draw(ctx, w, h, t毫秒, params, {image})` + `duration(params)`。登記在 `effects/index.js`。內建合成音在 `effects/sounds.js`。
+需要手部/身體關鍵點時：在 `detector.js` 加 HandLandmarker / PoseLandmarker，把結果放進同一個回傳物件（`frame.hands`、`frame.pose`），並在 `build.mjs` 確認模型檔有複製。
+
+## 規則
+- **頁面裡（src/page）絕對不要用 innerHTML / outerHTML / insertAdjacentHTML**：Google Meet 有 Trusted Types，會直接擋掉（0.4.4 以前面板因此在 Meet 從來沒出現過）。建 DOM 用 `src/lib/dom.js` 的 `h()`。
+- main.js 先接管攝影機（核心），面板、提醒這些選用功能放後面並各自 try/catch，出錯不能拖垮核心。
+- 不要改 `src/page/main.js`、`video-pipeline.js`、`audio-mixer.js` 除非需求真的碰到採集/輸出。
+- 使用者上傳的素材存在 chrome.storage（dataURL）。`extension/素材/` 裡的檔案是使用者自己要放的（0.12.1 起放在 GitHub repo，會一起打包進擴充和網站版）；Claude 不要自己找或加入圖片音效。
+- 不用 `fetch(dataURL)`（Meet CSP 會擋），用 `src/lib/data-url.js`。
+- 介面文字、註解、文件一律用繁體中文（台灣用語）。
+- 新增後跑 `node scripts/build.mjs`（會自動重生 CATALOG.md）。
+
+## 觸發器怎麼組合
+反應的 `trigger.all: [{detector, params}, …]` = 幾個條件同時成立，分數取最低。每個觸發器回傳 0~1+ 的分數（用 `src/lib/math.js` 的 `ramp` 做軟性評分），`info.text` 會顯示在除錯面板。
+位置一律用身體當尺：臉長（額頭 10 → 下巴 152）、兩眼距離、手掌大小（手腕 0 → 中指根 9）。
+需要手的觸發器 `needs: 'hands'`：只要有啟用的反應需要手，偵測器才會跑手部模型（省電）。
+
+## 多份共存保護
+所有頁面訊息名稱、偵測器 iframe id、`window.__reactionCamApps` 都帶建置標記 EXT_ID（`src/lib/ext-id.js`）。**不要拿 EXT_ID 比對實際 origin／chrome.runtime.id**：使用者覆蓋資料夾更新時 Chrome 可能沿用舊 ID（0.4.2 因此出過「偵測器等待載入」的 bug）。偵測到另一份（舊版）時顯示紅色提醒（`conflict-banner.js`）。面板標題顯示版本號。
+
+## 素材資料夾
+`extension/素材/`（打包後在擴充資料夾裡）：使用者自己放圖片音效，檔名＝反應的 `asset`（中文）或 id。`src/lib/bundled.js` 讀取；bridge 送設定前補上、設定頁只拿來顯示，**不寫進 chrome.storage**。優先順序：上傳的 > 素材資料夾。zip 不附任何使用者素材（真人照片、卡通角色）。新增反應時記得填 `asset` 並更新 `素材/放這裡.txt`。
+
+## 圖片顯示範圍
+設定頁每張圖下面有 16:9 預覽（`viewEditor`），存在 `reactions[id][imageKey + 'View'] = {fit, zoom, x, y}`；效果與預覽共用 `src/effects/image-layout.js`。「▶ 預覽彈出效果」直接呼叫同一個效果的 draw()，並播放該反應的音效。
+
+## 視訊管線兩種模式
+高效模式（MediaStreamTrackProcessor/Generator）失敗或不存在時，自動改相容模式（video → canvas → captureStream）。視訊、麥克風分開 try；失敗原因寫進 `engine.errors`，面板「攝影機」那行與彈窗狀態都會顯示。**不要再「靜靜地」退回原始攝影機**（0.4.5 以前使用者的 Chrome 就是這樣，看起來完全沒反應）。
+
+## 彈窗的分頁狀態
+點擴充圖示時，彈窗最上面問目前分頁（popup → bridge → page，訊息 rc-status）：有沒有載入、版本、偵測器、攝影機模式、錯誤。沒載入就提供「重新整理這個分頁」。
+
+## 偵測器載入
+臉部模型好了就回報「就緒」，手部模型在背景載入（不擋住只看臉的反應）；每一步都有逾時，面板顯示目前階段。偵測器 iframe 放在畫面右下角 2px、透明度 0.01（放畫面外會被 Chrome 當成看不到的跨網域框架而降速）。
+
+## 手部偵測
+手部模型每 2 次偵測跑 1 次（中間沿用上次結果）以省效能；GPU 失敗自動改 CPU；面板「手：」顯示模型狀態與手數。
+
+## 觸發規則（engine）
+- 維持時間：設定頁全域 `holdMs`（預設 250ms）；只看臉的反應在有手勢反應快成立（分數 ≥ 門檻 3 成）時多等 200ms。
+- 一次只放一個效果；效果結束後 0.8 秒內不觸發別的。
+- 同時成立時選優先順序高的：用到手勢 +10、條件數 +1。更高優先的反應分數已達門檻 6 成時，籠統的先不放。
+
+## 響指消失（0.6.0）
+- 觸發器 `detectors/snap.js`（`event: true` 一次性事件，引擎不套維持時間；`usesAudio: true`）：捏（拇指尖 4 貼中指尖 12）之後 1.5 秒內聽到「啪」。「啪」由 `audio-mixer.js` 的 `_pollClicks`（高通 1800Hz → 峰值／RMS 夠尖、比背景大 9 倍）偵測，引擎把 `mixer.clicks` 放進 `frame.audio`。反應設定 `needSound: false` 時改成只看手（捏住 → 0.5 秒內彈開）。
+- 觸發器的 `update(frame, now, cfg)` 第三個參數是該反應的使用者設定（任何觸發器都可以用）。
+- 效果 `effects/dust.js` 是**切換型**（`toggle: true`）：引擎的 active 項目有 `phase`：out → gone（一直留著）→ 第二次觸發 in → 結束。隱形中只允許同一個反應觸發。`assets.state` 每次觸發一份，`assets.now` 是時間（測試用）。音效 `sound`／`soundBack`，內建 `dust`／`dustBack`。
+- 人像遮罩：偵測器 iframe 的 ImageSegmenter（`models/selfie_segmenter.tflite`，從四個 GitHub LFS 來源比對 sha256 一致取得），只有效果 `needs: 'segmentation'` 的反應啟用時才跑：平常每 3 次偵測 1 次（學背景），特效進行中每次都跑。
+- `src/page/scene.js`：遮罩（擴大過）＋背景圖。平常每 0.2 秒把「不是人」的地方混進背景；沒人超過 1.5 秒整張學；面板「拍背景」倒數 3 秒整張拍，之後 `locked`：不再自動學，drawEmpty 直接整張換成背景（0.6.1：自動學習會把人慢慢混進背景造成殘影）。沒看過的地方：縮到約 80 欄後一列一列用左右顏色漸變補。`engine.observe()` 由兩種視訊管線每幀呼叫。
+- 特效出錯會被 engine.render 接住並結束該效果（不會讓攝影機掛掉），錯誤顯示在面板。
+- 測試：`node test/detector.test.mjs`（響指＋切換邏輯）、`python3 test/vanish_offline.py <輸出夾>`（逐格畫面，不受電腦速度影響；看截圖確認）。雲端機器軟體繪圖很慢，`test/vanish_test.py`（即時假攝影機）的時間點不準，只當參考。
+
+## 龜派氣功／持續型效果（0.7.0）
+- 效果 `continuous: true`（`effects/kamehameha.js`）：引擎 active 的 `phase`：charge（dur Infinity，一直到推或放掉）→ fire／cancel → 結束。集氣中只更新它自己，其他反應暫停。
+- 引擎每次偵測把觸發器的 info 放進 `a.live`（draw 的 `assets.live`，球的位置 `live.ball`）；`info.push` → `_release()` 發射（`state.chargedMs` 決定爆炸大小）；分數 < 門檻一半超過 `graceMs` → cancel。
+- `mixer.play()` 回傳音源，集氣音效在發射／取消時 `stop()`。發射音效欄位 `soundFire`／`fallbackSoundFire`；欄位 `assetName` 可指定素材檔名（發射.mp3）。
+- 觸發器 `detectors/kamehameha.js`：集氣＝一手在上一手在下捧球（掌心上下分開、左右對齊、手腕分開）；發射＝兩手腕靠攏掌心相對碗狀，集氣後 1.5 秒內看到一次（分數 0.35）就發射；發射後仍回報 ball／aim，引擎在 fire 階段繼續更新 a.live，效果用速度往前預估 0.12 秒跟上手。發射方向 info.aim＝手腕中點→指尖中點，長度用集氣時的手掌當尺（短＝朝鏡頭→中央）；引擎存到 state.aim。
+
+## 可疊加效果／快速手部（0.9.6）
+- 效果 `stackable: true`（spiderWeb、fingerGun、kamehameha）：畫面上只有可疊加效果時，別的可疊加反應可以同時開始（engine `stackOnly`）；同一個反應淡掉中可以再開一份新的（cancel 後冷卻只有 300ms）。非可疊加反應照舊一次一個。
+- 效果 `blocksOthers: true`（kamehameha，0.9.8）：charge／fire 中引擎不觸發別的，其他正在 charge 的可疊加效果 live 不更新（不會射新的一發）。
+- 觸發器 `fastHands: true`（fingerGun）：`engine.needsHands()` 回傳 'fast'，偵測器手部模型每次都跑（不隔一次）。手部模型 minTrackingConfidence 0.3。
+- 持續型效果在 charge 中，引擎只在觸發器 info 有 `ball` 時更新 live。
+- 0.9.11：翹的途中改用 gunPose.track＝max(loose, 兩指併攏)，因為使用者翹完中指會跟著伸直、拇指縮進去；剛比過手槍 1.5 秒內 track ≥ 0.6 也維持 0.45 分（不取消連發）。
+- 開槍（0.9.9）一定要食指＋拇指 L 形（gunPose.pose）；翹的途中 0.6 秒內用寬鬆手勢（gunPose.loose，不看拇指）追仰角。兩指槍已拿掉。
+- 開槍與蜘蛛人用小指分開：開槍要小指尖離掌心近（≤ 槍管 0.56、≤ 無名指 1.3 倍），蜘蛛人要小指尖 ≥ 食指 0.68 倍。測試 `node test/finger-gun.test.mjs`（真實截圖關鍵點）。
+
+- 0.9.12 三檔：(1) 煙改成漫畫風「噴出來的蒸氣」（emit／jetCircles／drawSteam：沿往外再往上彎的路徑排一串圓，根部粗、越外越膨、邊緣交錯鼓起；深色框＋灰陰影＋白亮面，不用透明度；第一版一顆顆雲朵像爆米花、細尾巴像蝌蚪，都被否決）。(2) 鼓起避開臉：bulge 第 7 參數 avoid（臉頰算出的臉圓），每個方向的 R 碰到臉就停（最少 0.5R），拳頭本身在臉前面時不避。(3) 往鏡頭打：fire 中 0.35 秒內 ball.r（原始）變大 ≥ punchGrow 1.3 倍且 > 0.025h → 打到螢幕（反白衝擊格 90ms、白閃、集中線、星芒、衝擊波、玻璃裂痕 2.6 秒、ドン!!、震動；音效 soundPunch／三檔出拳.mp3，內建 boom），間隔 1.2 秒。(4) blowMs 4000、scale 4.5。
+- 0.9.13 三檔蒸氣：一整條氣柱被嫌「像生火往上飄」→ 改成從放大拳頭整圈表面冒一小縷一小縷（偏上半圈，變大期間每秒 6 縷），飄到一半斷成 3 小團各自散開縮掉（jetCircles 的 PIECES／brk），外框改灰黑較細。
+
+## 身體姿勢（0.9.11）
+- 觸發器 `needs: 'pose'` → `engine.needsPose()` → 偵測器第一次被要求才載入 `models/pose_landmarker_lite.task`（GitHub LFS 三個來源 sha256 一致），每 2 次偵測跑 1 次；`frame.pose.pts` = 33 點 ×（x, y, z, visibility）。優先順序跟手勢一樣 +10。面板「手：」那行後面顯示「身體：有／沒看到」。
+- `handsBehindHead`（手肘抬高張開、手腕在頭旁邊、手腕比手肘高）＋ `handsNotInFront`（看得到的手不能在臉前面、下巴下、離頭遠或舉很高）＋ `mouthClosed` ＝ 抱頭閉嘴。臉很近的特寫模型會把手肘猜低，所以手肘條件不嚴，排除比槍／舉手主要靠手腕距離和 handsNotInFront。
+
+## 建置與測試
+```
+npm install
+node scripts/build.mjs          # → dist/（使用者載入這個資料夾）
+node scripts/build.mjs --test   # → dist-test/（多允許 localhost）
+node test/detector.test.mjs        # 不開攝影機：合成關鍵點測判斷邏輯與反應速度（改觸發器後必跑）
+python3 test/e2e_images.py 名稱=照片影片.y4m …   # 用照片當假攝影機，看每個反應的分數與是否觸發
+python3 test/run_test.py <假攝影機.y4m> <輸出夾>
+python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格安全規則下也要能跑（改到 src/page 必跑）
+#   RC_SETTINGS=設定.json   先寫入設定（例如低門檻或圖片）
+#   RC_WATCH=60             觀察 12 秒內的分數與觸發次數
+#   RC_NOFACE=1             影片裡沒有臉時用
+```
+測試用 Chrome for Testing 無頭模式 + 假攝影機；雲端機器偵測約 8 次/秒（軟體繪圖），實機會更快。
+挑眉判斷＝幾何 × 表情係數（都要同意）＋眼睛開合加分、眨單眼降分、轉頭降分（見 detectors/one-brow-raise.js 開頭註解）。
+合成影片做不出真實表情，門檻以使用者在面板裡「教它認我的動作」為準。
+
+## 已知事項
+- manifest.json 有固定的 `key`（擴充 ID 固定為 ddigjnajffcogpabfmekjcpkmlkhdbog），使用者換資料夾載入時設定不會不見。**不要刪掉或更換 key**。
+- Meet 自己的畫面是映象，所以本人看到的圖左右相反，別人看到的是正的。
+- Meet 的「降噪」可能把音效當噪音壓掉；別人聽不到時請使用者關閉降噪。
+- 改設定後要重新開關攝影機（或重新整理 Meet）才會套用到已開啟的攝影機。
+
+## 異世界之框（0.9.14）
+- 觸發器 `fingerFrame`（fastHands）：兩手拇指尖互碰＋食指尖互碰＝上膛（真人照片：互碰時四個指尖幾乎擠在一點，每隻手拇指／食指也很近 → 兩手指尖還靠近時不看「捏住」）；上膛後分數＝四指尖圍成的四邊形品質（凸、食指伸出、拉開後拇指沒捏食指）。品質 < 0.3 超過 lostMs 600 → 解除上膛。info.quad＝[左食指, 右食指, 右拇指, 左拇指]，info.ball 讓引擎更新 live。
+- 效果 `otherWorld`（continuous、不可疊加）：框內用 ctx.filter（預設 saturate 0.3＋sepia＋hue-rotate 150°）＋淡冷光，白線框＋角點；cancel 淡掉 350ms。框進行中別的反應不觸發（照持續型規則）。
+- 0.9.15：框內的人變紅、背景變藍。效果 `needs: 'segmentation'`，用 `scene.core`（沒擴大的遮罩）把紅色濾鏡層（LOOK_PERSON）只疊在人身上；沒遮罩時整框藍色。注意：啟用這個反應平常也會慢速跑人像模型。
+- 0.9.16：結束（cancel）時框和顏色 fadeMs 280 淡掉，邊框沿四邊碎成螢光粒子（白／青／藍／粉紫，框內少量紅藍），lighter 疊加、往外飄並減速、閃爍，cancelMs 1200 散完（makeBurst／drawBurst）。
+
+## 雙手交疊手背朝上（0.9.17）
+- 反應 `hands-overlap`（asset 雙手交疊，效果 floatUp 同抱頭閉嘴）＝ `handsOverlapBack`（手部：看得到的手裡最像「手背朝鏡頭＋手指伸直」那隻；兩隻都抓到時掌心中心要疊 ≤0.7 掌長）× `wristsTogether`（身體：兩手腕 ≤0.45 肩寬、比鼻子低 0.35 肩寬、visibility ≥0.5），holdMs 300。
+- 手背判斷＝外積 (0→5)×(0→17) 正負號 × 左右手標籤：餵模型的是沒翻的畫面，MediaPipe 標籤 'Left'＝真正的右手，右手手背朝鏡頭外積 > 0。**這個對應沒有用真人照片驗證過**；設定 `needBack` 關掉就不看手背。
+
+## 金屬爪（0.10.0）
+- 反應 `claws`（asset 金屬爪）＝ 觸發器 `clawFlick`（event、fastHands）× 效果 `claws`（continuous、stackable）。不用改引擎：觸發器自己記 armed（甩一下切換），armed 時分數一直 1＝引擎一直 charge（爪子留著）；收回那一下 info.push → `_release` → fire＝收回動畫。info.ball 一直給（不然 live 不更新），info.hands／aspect 給效果。
+- 握拳＝四指尖離掌心 ≤0.72 手掌長（`fistPose`；使用者照片兩手都 1.00）；甩＝同一隻手 0.6 秒內看過握拳，掌心 0.3 秒內往下 ≥ swing（0.9）手掌長且往下 > 左右 1.3 倍；兩次切換隔 700ms。兩手共用開關。
+- 效果用關鍵點 3D（z 乘 aspect）算手座標系 F（手腕→中指根）、N（手背：握拳時 PIP 在指根的掌心側，所以反過來）、A；刀刃是菱形橫切面的 3D 面，依法線打光（漫射＋高光＋假環境反射）、畫家演算法。爪尖速度 ≥ slashSpeed（1.4 畫面高／秒）→ 刀痕＋火花＋「唰」（內建 clawSlash，sfx）。伸出／收回音 snikt／sniktBack。
+- 面板測試按鈕：觸發器沒 armed，graceMs 400 後自己收回（正常）。
+- 0.10.1（使用者：爪子跟不上、一跟不上就整個消失）：效果自己追手——用位置配對手（不看左右標籤／順序）、最近兩次偵測算速度往前預測 leadMs 80（補偵測延遲）、抓不到手時照慣性留著 lostMs 700（300ms 後開始淡），抓回來接上；抓不到期間不算揮爪。模擬（15 次／秒偵測、晚 80ms）誤差從約 0.024 降到 0.008 畫面寬。
+- 0.10.2（使用者：刮的聲音一直啪啪啪、要更爽、往畫面刺要有刺穿感、爪子會抖）：(1) 去抖：ingest 用 One Euro 濾波（cutoff 1.2Hz＋14×手速，z 0.6Hz），手慢時不預測（smooth01((spd-0.1)/0.35)），手掌長／方向 F、N 再平滑，手背方向連續 6 格不同意才翻面。模擬靜止抖動 7.2→1.3‰。(2) 揮爪：速度 EMA＋遲滯（掉到一半以下 100ms 才結束一刀），一刀劃過 minTravel 0.12h 才響一次、兩聲隔 350ms；新內建 clawSlash＝風切＋金屬摩擦＋清亮餘響。(3) 刺穿：0.3 秒內手掌變大 ≥ stabGrow 1.3 → 爪尖位置三道裂口＋放射裂痕＋白閃＋震 180ms，洞留 holeMs 1600；音效 soundStab（金屬爪刺穿.mp3，內建 clawStab）。
+- 0.10.3（使用者：手感好很多；刺穿太容易觸發先關掉；揮一揮爪子會自己收回）：刺穿改成效果參數 stab（預設 false，程式還在）。收回改嚴：爪子伸出中要「握拳停住 ≥250ms（晃動 <0.35 掌）→ 0.35 秒內往下 ≥ swing 掌（幾乎垂直）→ 0.5 秒內彈回原位（回升 ≥ 一半、左右 <0.7 掌）」（retractFrom，歷史留 1.4 秒）；伸出還是原本的寬鬆規則。測試：揮來揮去、甩下不彈回都不收。
+- 0.10.4（使用者：0.10.3 伸出太容易、收回太難）：伸出、收回共用 flickFrom。伸出也要先停住（200ms、晃動 <0.35 掌）再往下 ≥ swing；收回放寬（停 150ms 晃動 <0.5 掌、往下 ≥0.8×swing、0.6 秒內回升 ≥35%、左右 <1 掌）；甩的那一下抓不到的格子不影響（peak 用抓到的最低格）。
+
+## 0.10.5：雙手交疊修正＋吹泡泡
+- 雙手交疊（使用者真人照片）：(1) 手背朝鏡頭時手部模型的左右手標籤會標反 → 改用「手腕離身體模型哪個手腕近」決定左右（16＝右手、15＝左手），沒身體才用標籤。(2) 使用者的交疊是手指疊在一起、手腕分開（約 0.55～0.65 肩寬）→ wristsTogether near 0.7／far 1.1；加「橫過胸口」：上面那隻手的指尖（8、12、16）越過兩肩中線。照片正反兩個方向都 1.00；同一隻手左右翻成手心＝0。
+- 吹泡泡 `bubble`（asset 吹泡泡）＝ `okBubble`（fastHands）× 效果 `bubble`（continuous、stackable），priority 3（OK 放嘴邊時「手放耳朵旁」0.85 會搶）。OK＝拇指尖碰食指尖＋洞（點 3,4,8,7,6,5；不含 2，會把中心往下拉）＋中指伸出（不然三檔握拳會被當 OK）；吹＝圈圈離嘴 ≤0.45 臉長 × max(cheekPuff, mouthPucker 0.3→0.55, mouthFunnel)。使用者照片嘟嘴 mouthPucker 0.48～0.62、平常 0.2，cheekPuff 0。放出去後觸發器分數 lifeMs（9 秒）內維持 1，引擎才不會結束效果（還能戳破）；info.release 一直留最後一顆，效果用 id 判斷新的。
+- 效果畫法：彩虹膜畫在另一張 OffscreenCanvas（conic＋繞圈的色塊，destination-in 遮罩中間淡邊緣濃），再用 screen 疊上來（**一圈圈 stroke 的做法看起來像標靶，不要用**）。戳破要「手指從外面進來」（放出去時本來在裡面的要先離開）。內建音 bubblePop。
+
+## 0.11.0：比 O／比 X、敲頭壓扁、影分身
+- 比 O `mark-o`＝`armsCircle`（身體：手腕比鼻子高 ≥0.9 肩寬、兩手腕 ≤0.7 肩寬、手肘張開抬高；有兩隻手時手部備援＝兩手在額頭以上指尖碰在一起，取 max）；比 X `mark-x`＝`armsCross`（身體：沿肩膀方向左右手腕交叉、手肘還在各自那邊、手腕比手肘高 ≥0.3 肩寬＝排除雙手抱胸）。兩個都 priority 3（壓過 Absolute Cinema、雙手交疊）。效果 `neonMark`（params.mark）：霓虹一筆畫出＋閃兩下＋粒子＋四邊光暈；內建音 neonDing／neonBuzz。
+- 敲頭 `head-bonk`＝`headBonk`（event、fastHands）× `headSquash`（continuous）。沒改引擎：觸發器敲到後分數 1 維持 latch 2500ms（＝動畫長度），info.ball／info.head 一直給臉；graceMs 0 → cancel 淡掉星星。敲＝手掌中心 0.35 秒內從額頭上 ≥0.35 臉長往下 ≥ drop（0.35）臉長、落在頭上，**下一次偵測沒有繼續往下（或手不見）才成立**（排除舉高的手放下經過臉）。效果：頭那一塊網格變形（垂直、水平各自分段線性＝單調不摺疊，乘平滑權重）、頭頂局部鼓起當腫包、星芒、繞圈星星，squashMs 後彈簧彈回＋sfx soundBack（內建 boing）。內建音 bonk。
+- 影分身 `shadow-clone`＝`crossSign`（兩手食指＋中指伸出、方向夾角 55°～125°、兩段手指最近距離 ≤0.35 掌；latch＋spent 跟瞬移一樣，要放開再結）× `shadowClone`（toggle、segmentation）。out＝出現、gone＝分身一直在、in＝消失。分身＝環形暫存 10 格「遮罩切出來的你」（scene.core），每個分身慢 lag 100ms 的倍數，畫在原畫面上、本人再蓋最上面 → 不用背景圖。煙帶＝沿螺旋走 0.75～1 圈的連續帶子（寬度平滑起伏、尾巴捲漩渦），sin(角度)>0 那半圈畫在分身前面（front 層）、另一半在後面（back 層），切段時不描頭尾、多重疊一點避免接縫。**使用者要求：煙要連貫一條條纏繞，不要一坨一坨；第一版繞 1.3～1.7 圈像彈簧，改成 0.75～1 圈。**內建音 poof。
+- 測試：`node test/new-gestures.test.mjs`（合成關鍵點）。只用合成畫面逐格預覽過，**待使用者實測**：比 X 手腕交叉時身體模型認不認得、敲頭靈敏度、十字印兩手交疊時手部模型抓不抓得到、分身效能。
+- 0.11.1（使用者：煙霧做得更細緻）：煙帶加粗（W 0.03～0.042h）、邊緣改成沿弧長排的雲朵小弧（上緣大下緣小，|sin|^0.5）、寬度像帶子扭轉起伏、漩渦保持粗只有最後 7% 收細；三層上色（下移的灰陰影、白本體、下半淡灰、上緣亮面）＋一條慢慢流動的斷續細線＋淡灰外框；每條主煙帶後半段分出一條細煙絲自己捲；冒出時噴小碎石往下掉；煙層先畫一次 blur 當柔光再畫清楚的。第一版太細太灰、小弧太碎 → 加粗調白放大小弧。
+- 0.11.2（使用者照片：十字印是兩手各一根食指交叉，一直一橫）：crossSign 改用 signFinger（食指必伸、中指可伸可彎、無名＋小指彎；中指有伸就用兩指中線）。照片太近（手被切到）手部模型只抓到 0～1 隻手，無法用照片驗證 → 請使用者在正常距離實測並截面板。**同一張照片身體模型讓比 O 誤觸 1.00**（鏡頭在下、手在臉前）→ armsCircle 加「兩手腕都比自己的手肘高 ≥0.6 肩寬」、手肘張開改 ≥0.7 肩寬，照片兩方向都 0。
+- 0.11.2 續：使用者說他的十字印其實也是食指＋中指，但實際用偵測不到 → 最可能是兩手疊著手部模型只抓到一隻。crossSign 加身體備援（反應 trigger.all 加 `poseReady`＝永遠 1 分、needs pose 的輔助觸發器，讓 frame.pose 進來）：抓到的那隻手有結印手指（或 0.8 秒內看過）＋身體兩手腕 ≤0.7～1.0 肩寬、在臉／胸前、兩手方向（手腕→點 19／20）接近垂直 → 0.95 分。無名＋小指彎曲判斷放寬（1.5→1.12）。照片真模型：抓到的上面那隻手（食指＋中指橫的）結印手指 1.00，但身體模型手腕 visibility 0.1（太近、手在畫面上半）所以照片還是 0；**等使用者在正常距離截面板「十字印」那行**。
+
+## 0.12.0：新版試鏡頁、自訂動作、存檔資料夾
+- **試鏡頁改版**（`extension/preview.html`＋`preview.css`＋`src/preview/preview.js`）：上面畫面、下面類別卡片（CATS：meme／fx／person／custom，每類一組背景色 CSS 變數，body class `cat-*`）；沒列進 CATS 的新反應自動歸到 fx。卡片左上勾勾＝enabled；點卡片＝設定面板（左）＋畫面移右（View Transitions API：stage／hero 兩個 view-transition-name），下方 HUD 即時分數。右上狀態膠囊＝原本面板的摘要；舊除錯面板在試鏡頁預設不顯示（body `data-rc-no-debug`），膠囊裡「進階面板」呼叫 `app.panel.toggle()`（main.js 把 panel 掛到 app）。新內建反應：在 CATS 加 id、在 ICON 加 emoji。美編之後再做（使用者：先求順暢）。
+- **自訂動作**：`settings.custom = [{id, name, tpl, mode, size, durationMs, side, quality, warn}]`，門檻／圖片／音效放 `settings.reactions[id]`（mergeSettings 會保留）。`lib/custom.js` makeCustomReaction → 觸發器 `customPose`（＋tpl 用到身體時加 poseReady）× 效果 `customShow`（popup／full／fly／follow；follow 讀 `assets.frame`＝engine.lastFrame）。引擎 `_syncCustom()` 在 applySettings 依清單增減 states（建構子的 state 產生抽成 `_makeState`）；非持續型 active 也有 `state: {}`。除錯面板沒有自訂那幾列（update 時跳過）。
+- **錄製**（`lib/pose-features.js`）：extract(frame)＝手（轉正後 21 點、以手掌長為單位＋方向 ang＋手掌相對臉位置）、臉（18 個表情係數）、身體（手肘手腕相對肩）。buildTemplate(做動作 3×2 秒, 平常 5 秒)：手出現 ≥50% 才用手（數量取多數）；表情只用跟平常差 ≥0.18 且穩定的；身體只在跟平常差很多且沒有手的位置時用。每組 near＝樣本 p90×1.1、far＝往平常距離靠 60%（上限 near+0.3）。手距離＝每根手指（指尖權重大）的「0.4 平均＋0.6 最大」＋方向差超過 25° 扣分＋位置。錄製時 `engine.force={hands,pose}`（模型全開）、`engine.recording=true`（只算分不觸發）、`engine.listeners` 收每格偵測；錄的時候別的反應也成立 → warn 互搶。測試 `node test/custom-pose.test.mjs`（合成關鍵點＋引擎）。**待使用者實測：真實雜訊下門檻是否太嚴／太鬆。**
+- **存檔資料夾**（`lib/save-folder.js`）：使用者說「圖片關掉就不見」——chrome.storage 在「移除擴充」時會被清空。File System Access：試鏡頁最下面選資料夾（handle 存 IndexedDB），每次 save 後 1.5 秒寫 `reaction-cam-存檔.json`（跟舊的備份檔同格式）；重開瀏覽器可能要按「允許」；storage 是空的時候顯示「從存檔資料夾找回素材」。只有擴充頁面能寫（Meet 面板改的門檻在下次開試鏡頁時同步）。

@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>響指消失測試頁</title></head>
+<body style="margin:0;background:#111">
+<video id="v" autoplay muted playsinline width="640" height="360" style="display:block"></video>
+<script>
+// 合成影片裡的「人」用顏色辨認（紅衣服、膚色、黑頭髮），代替人像模型，才能測特效畫面。
+window.testState = { ready: false };
+(async () => {
+  const s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: true });
+  document.getElementById('v').srcObject = new MediaStream(s.getVideoTracks());
+  window.testState.ready = true;
+})().catch((e) => { window.testState.error = String(e); });
+
+// 用同一幀做顏色辨認，但故意晚 3 幀才交給特效（模擬人像模型的延遲）
+window.useColorMask = (lag = 3) => {
+  const app = window.__reactionCam, e = app.engine, sc = e.scene;
+  const real = sc.setMask.bind(sc);
+  sc.setMask = (seg, now, f) => { if (seg && seg.fromKey) real(seg, now, f); else window.realSeg = seg ? { w: seg.w, h: seg.h, max: Math.max(...seg.data) } : null; };
+  const c = new OffscreenCanvas(384, 216), x = c.getContext('2d', { willReadFrequently: true });
+  const q = [];
+  const obs = e.observe.bind(e);
+  e.needsSeg = ((orig) => () => orig() || 'slow')(e.needsSeg.bind(e));
+  e.observe = (src, w, h, now) => {
+    x.drawImage(src, 0, 0, 384, 216);
+    const d = x.getImageData(0, 0, 384, 216).data, m = new Uint8Array(384 * 216);
+    for (let i = 0; i < m.length; i++) {
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const shirt = r > 120 && g < 50 && b < 70 && r - g > 90;
+      const skin = r > 190 && g > 150 && g < 215 && b > 140 && b < 190 && r - b > 50;
+      const hair = r < 70 && g < 55 && b < 45;
+      m[i] = shirt || skin || hair ? 255 : 0;
+    }
+    q.push(m);
+    if (q.length > lag) sc.setMask({ data: q.shift(), w: 384, h: 216, fromKey: true }, now, true);
+    obs(src, w, h, now);
+  };
+};
+</script>
+</body></html>

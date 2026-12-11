@@ -1,0 +1,37 @@
+// 觸發器庫。新增觸發器：在這個資料夾放一個檔案，再加到下面的列表。
+import oneBrowRaise from './one-brow-raise.js';
+import mouthOpen from './mouth-open.js';
+import smile from './smile.js';
+import handsOnHead from './hands-on-head.js';
+import pointingUp from './pointing-up.js';
+import handToEar from './hand-to-ear.js';
+import shaka from './shaka.js';
+import handsUp from './hands-up.js';
+import headTiltUp from './head-tilt-up.js';
+import laugh from './laugh.js';
+import pointAtSelf from './point-at-self.js';
+import fistPunch from './fist-punch.js';
+import snap from './snap.js';
+import twoFingersForehead from './two-fingers-forehead.js';
+
+import kamehameha from './kamehameha.js';
+import thumbBlow from './thumb-blow.js';
+import spiderWeb from './spider-web.js';
+import fingerGun from './finger-gun.js';
+import mouthClosed from './mouth-closed.js';
+import handsBehindHead from './hands-behind-head.js';
+import handsNotInFront from './hands-not-in-front.js';
+import fingerFrame from './finger-frame.js';
+import handsOverlapBack from './hands-overlap-back.js';
+import wristsTogether from './wrists-together.js';
+import clawFlick from './claw-flick.js';
+import okBubble from './ok-bubble.js';
+import armsCircle from './arms-circle.js';
+import armsCross from './arms-cross.js';
+import headBonk from './head-bonk.js';
+import crossSign from './cross-sign.js';
+import poseReady from './pose-ready.js';
+import customPose from './custom-pose.js';
+const list = [oneBrowRaise, mouthOpen, smile, handsOnHead, pointingUp, handToEar, shaka, handsUp, headTiltUp, laugh, pointAtSelf, fistPunch, snap, twoFingersForehead, kamehameha, thumbBlow, spiderWeb, fingerGun, mouthClosed, handsBehindHead, handsNotInFront, fingerFrame, handsOverlapBack, wristsTogether, clawFlick, okBubble, armsCircle, armsCross, headBonk, crossSign, poseReady, customPose];
+export const detectors = Object.fromEntries(list.map((d) => [d.name, d]));
+export default list;

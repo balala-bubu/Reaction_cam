@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><body><script>
+// 檢查：我們產生的視訊軌能不能 (1) 轉交給 Worker（Meet 會這樣做）(2) 透過 WebRTC 傳出去
+window.results = {};
+const workerSrc = `onmessage = async (e) => { try { const t = e.data.track; const p = new MediaStreamTrackProcessor({ track: t }); const r = p.readable.getReader(); const { value } = await r.read(); postMessage({ ok: true, w: value.displayWidth }); value.close(); } catch (err) { postMessage({ ok: false, err: String(err) }); } };`;
+function viaWorker(track) {
+  return new Promise((res) => {
+    const w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+    w.onmessage = (e) => res(e.data);
+    try { w.postMessage({ track }, [track]); } catch (err) { res({ ok: false, err: 'postMessage: ' + err }); }
+    setTimeout(() => res({ ok: false, err: 'timeout' }), 4000);
+  });
+}
+async function viaPeer(track) {
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
+  b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+  const got = new Promise((res) => b.ontrack = (e) => res(e.track));
+  a.addTrack(track, new MediaStream([track]));
+  await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription);
+  await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription);
+  const rt = await got;
+  const v = document.createElement('video'); v.muted = true; v.srcObject = new MediaStream([rt]); await v.play().catch(() => {});
+  await new Promise((r) => setTimeout(r, 3000));
+  return { w: v.videoWidth, h: v.videoHeight };
+}
+function makeGenerator(src) {
+  const p = new MediaStreamTrackProcessor({ track: src }), g = new MediaStreamTrackGenerator({ kind: 'video' });
+  p.readable.pipeTo(g.writable); return g;
+}
+function makeCanvas(src) {
+  const v = document.createElement('video'); v.muted = true; v.srcObject = new MediaStream([src]); v.play();
+  const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
+  (function loop() { g.drawImage(v, 0, 0, 640, 480); requestAnimationFrame(loop); })();
+  return c.captureStream(30).getVideoTracks()[0];
+}
+(async () => {
+  const cam = async () => (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0];
+  results.camera_worker = await viaWorker(await cam());
+  results.generator_worker = await viaWorker(makeGenerator(await cam()));
+  results.canvas_worker = await viaWorker(makeCanvas(await cam()));
+  results.generator_peer = await viaPeer(makeGenerator(await cam()));
+  results.done = true;
+})().catch((e) => { results.error = String(e); results.done = true; });
+</script>

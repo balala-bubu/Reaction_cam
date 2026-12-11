@@ -1,0 +1,85 @@
+// 0.11.0 新手勢的判斷測試（合成關鍵點）：比 O、比 X、敲頭、十字印
+// 用法：node test/new-gestures.test.mjs
+import armsCircle from '../src/detectors/arms-circle.js';
+import armsCross from '../src/detectors/arms-cross.js';
+import headBonk from '../src/detectors/head-bonk.js';
+import crossSign from '../src/detectors/cross-sign.js';
+
+let fail = 0;
+const check = (name, v, expect) => {
+  const ok = expect === 'high' ? v >= 0.8 : v < 0.3;
+  if (!ok) fail++;
+  console.log(`${ok ? '✓' : '✗'} ${name.padEnd(22)} ${v.toFixed(2)}（應該${expect === 'high' ? '高' : '低'}）`);
+};
+
+// 身體：11 左肩（畫面右邊，沒翻）、12 右肩
+function pose(pts) {
+  const P = new Float32Array(33 * 4);
+  const base = { 0: [0.5, 0.45], 7: [0.56, 0.42], 8: [0.44, 0.42], 11: [0.62, 0.75], 12: [0.38, 0.75] };
+  for (const [i, [x, y, v = 0.9]] of Object.entries({ ...base, ...pts })) { P[i * 4] = x; P[i * 4 + 1] = y; P[i * 4 + 3] = v; }
+  return { pose: { pts: P }, aspect: 1 };
+}
+const O = { 13: [0.75, 0.45], 14: [0.25, 0.45], 15: [0.53, 0.12], 16: [0.47, 0.12] };
+const run = (det, fr) => det.create().update(fr, 0).score;
+check('比 O（手在頭上碰在一起）', run(armsCircle, pose(O)), 'high');
+check('雙手舉高分開', run(armsCircle, pose({ ...O, 15: [0.85, 0.15], 16: [0.15, 0.15] })), 'low');
+check('手在臉前面（使用者照片）', run(armsCircle, pose({ 0: [0.47, 0.75], 11: [0.40, 0.86], 12: [0.82, 0.74], 13: [0.29, 0.59], 14: [0.79, 0.48], 15: [0.36, 0.50], 16: [0.60, 0.48] })), 'low');
+check('手放下', run(armsCircle, pose({ 13: [0.66, 1.0], 14: [0.34, 1.0], 15: [0.66, 1.2], 16: [0.34, 1.2] })), 'low');
+const X = { 13: [0.62, 0.85], 14: [0.38, 0.85], 15: [0.45, 0.6], 16: [0.55, 0.6] };
+check('比 X（胸前交叉）', run(armsCross, pose(X)), 'high');
+check('雙手抱胸', run(armsCross, pose({ ...X, 15: [0.45, 0.86], 16: [0.55, 0.86] })), 'low');
+check('雙手交疊（沒交叉）', run(armsCross, pose({ ...X, 15: [0.56, 0.62], 16: [0.44, 0.62] })), 'low');
+check('比 O 不會算 X', run(armsCross, pose(O)), 'low');
+
+// 臉＋手
+function face() {
+  const pts = new Float32Array(478 * 3);
+  for (const [i, [x, y]] of Object.entries({ 10: [0.5, 0.25], 152: [0.5, 0.6], 234: [0.4, 0.42], 454: [0.6, 0.42] })) { pts[i * 3] = x; pts[i * 3 + 1] = y; }
+  return { pts, blend: {} };
+}
+function palmHand(x, y) {
+  const pts = new Float32Array(21 * 3);
+  for (let i = 0; i < 21; i++) { pts[i * 3] = x + ((i % 5) - 2) * 0.01; pts[i * 3 + 1] = y + (i % 3 - 1) * 0.01; }
+  return { pts, side: 'Right' };
+}
+function bonk(ys) {
+  const det = headBonk.create();
+  let max = 0;
+  ys.forEach((y, k) => { const fr = { face: face(), aspect: 1, hands: y == null ? [] : [palmHand(0.5, y)] }; max = Math.max(max, det.update(fr, k * 67).score); });
+  return max;
+}
+check('敲頭（往下敲停在頭頂）', bonk([0.0, 0.0, 0.07, 0.14, 0.15, 0.15]), 'high');
+check('敲頭（敲到手不見）', bonk([0.0, 0.0, 0.07, 0.15, null, null]), 'high');
+check('手放下經過臉', bonk([0.0, 0.0, 0.07, 0.14, 0.3, 0.5, 0.7]), 'low');
+check('慢慢把手放到頭上', bonk([0.0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.15]), 'low');
+
+function twoHand(bx, by, dx, dy, midUp = true) {
+  const pts = new Float32Array(21 * 3), nx = -dy, ny = dx;
+  const set = (i, x, y) => { pts[i * 3] = x; pts[i * 3 + 1] = y; };
+  const at = (s, n) => [bx + dx * s + nx * n, by + dy * s + ny * n];
+  set(0, ...at(-0.1, 0)); set(9, ...at(0, 0)); set(5, ...at(0, 0.02)); set(13, ...at(0, -0.02)); set(17, ...at(-0.01, -0.04));
+  set(6, ...at(0.04, 0.02)); set(8, ...at(0.09, 0.02)); set(10, ...at(0.04, 0)); set(12, ...(midUp ? at(0.09, 0) : at(0.02, 0)));
+  set(14, ...at(0.03, -0.02)); set(16, ...at(0.005, -0.02)); set(18, ...at(0.02, -0.04)); set(20, ...at(0.0, -0.04));
+  return { pts, side: 'x' };
+}
+const sign = (hands, n = 3) => { const d = crossSign.create(); let m = 0; for (let k = 0; k < n; k++) m = Math.max(m, d.update({ hands, aspect: 1 }, k * 67).score); return m; };
+const CROSS = [twoHand(0.5, 0.55, 0, -1), twoHand(0.445, 0.5, 1, 0)];
+check('十字印（兩指）', sign(CROSS), 'high');
+check('十字印（單根食指）', sign([twoHand(0.5, 0.55, 0, -1, false), twoHand(0.435, 0.49, 1, 0, false)]), 'high');
+check('兩手食指平行', sign([twoHand(0.5, 0.55, 0, -1, false), twoHand(0.55, 0.55, 0, -1, false)]), 'low');
+check('兩手都比 YA（平行）', sign([twoHand(0.5, 0.55, 0, -1), twoHand(0.6, 0.55, 0, -1)]), 'low');
+check('十字但兩手離很遠', sign([twoHand(0.3, 0.55, 0, -1), twoHand(0.6, 0.5, 1, 0)]), 'low');
+{ const d = crossSign.create(); let last = 0; for (let k = 0; k < 30; k++) last = d.update({ hands: CROSS, aspect: 1 }, k * 67).score;
+  check('一直結著不放（不會再觸發）', last, 'low'); }
+{ // 備援：只抓到一隻手＋身體
+  const P = pose({ 0: [0.5, 0.45], 15: [0.47, 0.55], 16: [0.55, 0.5], 19: [0.47, 0.45], 20: [0.45, 0.5] }).pose;
+  const d = crossSign.create(); let m = 0;
+  for (let k = 0; k < 4; k++) m = Math.max(m, d.update({ hands: [twoHand(0.5, 0.55, 0, -1)], pose: P, aspect: 1 }, k * 67).score);
+  check('只抓到一隻手（身體備援）', m, 'high');
+  const P2 = pose({ 0: [0.5, 0.45], 15: [0.47, 0.55], 16: [0.55, 0.5], 19: [0.47, 0.45], 20: [0.55, 0.4] }).pose;
+  const d2 = crossSign.create(); m = 0;
+  for (let k = 0; k < 4; k++) m = Math.max(m, d2.update({ hands: [twoHand(0.5, 0.55, 0, -1)], pose: P2, aspect: 1 }, k * 67).score);
+  check('一隻手＋兩手平行（身體）', m, 'low');
+}
+console.log(fail ? `\n${fail} 個失敗` : '\n全部通過');
+process.exit(fail ? 1 : 0);
