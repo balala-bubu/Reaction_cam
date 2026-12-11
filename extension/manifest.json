@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Reaction Cam 反應鏡頭",
-  "version": "0.12.6",
+  "version": "0.12.7",
   "description": "在 Google Meet 裡用表情和手勢觸發特效與音效。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzFmBjnuSWW31ij4GayK+i6lbyzTCVE3pBJp5cGc8ItHPD3RI84D2X3L8/YN/xZ5uRyKWOoSB2NcQ9Fd6GzocOSo1NCMOuqLKZEVrmnOqt7dFF37D77SzO2kVIUQZYmE5e+oEUXGlpdSWkGRuSHVaqRtCZ3zcTyMEV3rvhc8AsGMPFf20oqLHwdXicCi6Mp//9yEZcx/aG2yCmrgrgRf20L2viJHVPkmkpi92I32jxRSQeiMsdGqyZeNgPu7rfwEjPoEDetpnIp9ofal7kJv8V5ry7lLM7x9YwDfOCdKoNhiH5KYDwRMgIZ1bejMlxied0O2C1eG2oHU6e17tq3NptwIDAQAB",
   "permissions": [
