@@ -114,3 +114,36 @@ input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padd
 
 ::view-transition-old(stage),::view-transition-new(stage),::view-transition-old(hero),::view-transition-new(hero){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.25s}
+
+/* 全螢幕（0.12.2）：支援的瀏覽器用真的全螢幕；iPhone 不支援元素全螢幕 → 改成蓋滿視窗（.fs） */
+.fsbtn{position:absolute;top:12px;left:12px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.94);color:var(--ink);font-size:17px;line-height:1;padding:0;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:2}
+.stage:fullscreen,.stage.fs{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh;height:100dvh;max-height:none}
+.stage.fs{position:fixed;inset:0;z-index:1000}
+.stage:fullscreen video,.stage.fs video{object-fit:contain;background:#000}
+.stage:fullscreen .fsbtn,.stage.fs .fsbtn{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+.stage:fullscreen .pill,.stage.fs .pill{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right))}
+.stage:fullscreen .hud,.stage.fs .hud{bottom:max(12px,env(safe-area-inset-bottom))}
+body.fs-lock{overflow:hidden}
+
+/* 手機（0.12.2） */
+@media (hover:none){.card:hover{transform:none;box-shadow:none}}
+@media (max-width:720px){
+ body{font-size:15px}
+ .top{padding:10px 14px 0}
+ .layout{padding:8px 10px calc(28px + env(safe-area-inset-bottom));gap:12px}
+ .stage{aspect-ratio:3/4;max-height:62vh;max-height:62dvh;border-radius:14px;margin:0 auto}
+ #app.home .stage-col{max-width:none}
+ /* 設定模式：畫面在上面（小一點、黏在頂端），設定在下面 */
+ #app.detail-mode .layout{grid-template-columns:1fr}
+ #app.detail-mode .stage-col{order:-1;top:0;z-index:5;margin:0 -10px;padding:6px 10px;background:var(--bg)}
+ #app.detail-mode .stage{aspect-ratio:auto;height:36vh;height:36dvh}
+ .panel{padding:14px 14px 18px;border-radius:14px}
+ .hero .thumb{height:120px;font-size:56px}
+ .cats{gap:8px}.cat-title span{font-size:22px}.arrow{font-size:30px;padding:6px 14px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+ .thumb{height:92px;font-size:40px}
+ .name{font-size:13px}
+ .pop{width:auto;left:12px;right:12px}
+ .cue b{font-size:64px}.cue span{font-size:17px}
+ .seg button,button.ghost,button.primary{min-height:40px}
+}

@@ -461,3 +461,28 @@ chrome.storage.onChanged.addListener(async (ch, area) => {
   await refreshShown();
   if (!openId) renderGrid();
 });
+
+// ---------- 全螢幕（0.12.2）----------
+// 有支援就用真的全螢幕；iPhone Safari 不支援元素全螢幕，改成 CSS 蓋滿視窗。按 F 切換、Esc 離開。
+{
+  const st = $('stage'), btn = $('fs');
+  const real = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const canReal = !!(st.requestFullscreen || st.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const isOn = () => !!real() || st.classList.contains('fs');
+  const sync = () => { const on = isOn(); btn.textContent = on ? '✕' : '⛶'; btn.setAttribute('aria-label', on ? '離開全螢幕' : '全螢幕'); document.body.classList.toggle('fs-lock', on); };
+  const toggle = async () => {
+    if (real()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (st.classList.contains('fs')) st.classList.remove('fs');
+    else if (canReal) { try { await (st.requestFullscreen || st.webkitRequestFullscreen).call(st); } catch { st.classList.add('fs'); } }
+    else st.classList.add('fs');
+    sync();
+  };
+  btn.onclick = (ev) => { ev.stopPropagation(); toggle(); };
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  window.addEventListener('keydown', (ev) => {
+    if (ev.target.closest?.('input, textarea')) return;
+    if (ev.key === 'f' || ev.key === 'F') toggle();
+    else if (ev.key === 'Escape' && st.classList.contains('fs')) { st.classList.remove('fs'); sync(); }
+  });
+}

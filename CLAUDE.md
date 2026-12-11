@@ -8,6 +8,7 @@ Chrome 擴充（MV3），在 Google Meet 裡依表情/手勢觸發畫面特效�
 - 擴充 zip 下載：https://github.com/balala-bubu/Reaction_cam/releases/latest/download/reaction-cam-extension.zip
 - 網站版：`node scripts/build.mjs --web` → dist-web/（試鏡頁當首頁 index.html、設定頁 options.html、偵測器）。`src/web/chrome-shim.js` 是假的 chrome.* API（storage 存 IndexedDB），**其他程式不用為網站版改**。唯一的分支是建置旗標 `__WEB__`（目前只在 detector-client 的來源檢查用到）。
 - **網站版不另外測試**（使用者決定）：只靠 Actions 確認建得起來。使用者回報網站版有問題才修。
+- 0.12.2：試鏡頁手機排版（preview.css 最下面 `@media (max-width:720px)`）＋畫面全螢幕按鈕 `#fs`（按 F；iPhone 不支援元素全螢幕 → `.stage.fs` 用 CSS 蓋滿）。
 - 本機打包：`python3 scripts/package.py` → out/reaction-cam-extension.zip（Python zipfile，中文檔名不亂碼）。
 接新需求時：先讀本檔案 + `CATALOG.md`（能力目錄），**不要**通讀整個 src。
 
