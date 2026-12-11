@@ -54,8 +54,9 @@ export default {
       const p = power(o, t);
       S.p = p;
       const r = radius(p);
-      // 球浮在指尖上方；手在畫面上緣時球可以超出畫面一半（像從天上壓下來）
-      S.x = S.tx; S.y = Math.max(S.ty - r * 0.95, r * 0.15 - r * 0.5 * smooth(p, 0.3, 1));
+      // 0.14.2（使用者）：球的下緣一直貼在手上方，越集越大是「往上長」、超出畫面上緣，不會往下蓋住人。
+      //   手常常在畫面最上緣 → 下緣至少到 0.12h～0.4h（越大露越多，最多到畫面上半部），不然大球幾乎整顆在畫面外。
+      S.x = S.tx; S.y = Math.max(S.ty - r * 0.95, h * (0.12 + 0.28 * Math.pow(p, 0.8)) - r);
       S.r = r;
       shake(ctx, w, h, S, h * (0.0015 + 0.009 * p * p));
       const pulse = 0.92 + 0.08 * Math.sin(now * 0.012) + 0.04 * (Math.random() - 0.5);
