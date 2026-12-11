@@ -187,6 +187,23 @@ function rangeField(label, value, { min, max, step, fmt = (v) => Number(v).toFix
   return h('div', { class: 'f' }, h('label', {}, label), h('div', { class: 'rowx' }, inp, out));
 }
 
+// 點左上角的圖（或設定裡的按鈕）→ 跳出視窗，編輯彈出圖片的大小、位置、蓋滿／完整顯示（0.12.15）
+function openViewModal(r) {
+  const f = (r.settings || []).find((x) => x.type === 'image');
+  if (!f) return;
+  const id = r.id, c = C(id);
+  const imgSrc = c[f.key] || shown?.reactions?.[id]?.[f.key];
+  if (!imgSrc) return;
+  const vk = f.key + 'View';
+  const close = () => bg.remove();
+  const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
+    h('div', { class: 'modal' },
+      h('h3', {}, '彈出圖片的大小與位置'),
+      viewEditor(r, { imgSrc, initial: c[vk], onCommit: (v) => save((s) => { s.reactions[id] = { ...s.reactions[id], [vk]: v }; }), playSound: () => playFx(r) }),
+      h('div', { class: 'btnrow', style: 'justify-content:flex-end;margin-top:12px' }, h('button', { class: 'primary', onclick: close }, '完成'))));
+  document.body.append(bg);
+}
+
 // 預覽彈出效果時播這個反應的音效（上傳的 > 素材資料夾 > 內建）
 let fxCtx = null;
 async function playFx(r) {
@@ -209,10 +226,7 @@ function settingsFields(r) {
     if (f.type === 'image' || f.type === 'audio') {
       els.push(uploader(id, f));
       const imgSrc = f.type === 'image' && (c[f.key] || shown?.reactions?.[id]?.[f.key]);
-      if (imgSrc) {
-        const vk = f.key + 'View';
-        els.push(viewEditor(r, { imgSrc, initial: c[vk], onCommit: (v) => save((s) => { s.reactions[id] = { ...s.reactions[id], [vk]: v }; }), playSound: () => playFx(r) }));
-      }
+      if (imgSrc) els.push(h('div', { class: 'f' }, h('button', { class: 'ghost', onclick: () => openViewModal(r) }, '✎ 編輯彈出圖片的大小與位置')));
     }
     else if (f.type === 'range') els.push(rangeField(f.label, c[f.key] ?? f.default, { ...f, onchange: (v) => save((s) => { s.reactions[id] = { ...s.reactions[id], [f.key]: v }; }) }));
     else if (f.type === 'toggle') {
@@ -243,7 +257,7 @@ function renderDetail() {
     } }, '教它認我的動作'));
   const panel = h('div', { class: 'panel' },
     h('button', { class: 'back', onclick: closeDetail }, '‹ 返回'),
-    h('div', { class: 'hero' }, check(r.id), thumb(r.id, r)),
+    h('div', { class: 'hero editable', title: '點一下編輯彈出圖片的大小與位置', onclick: (e) => { if (!e.target.closest('.chk')) openViewModal(r); } }, check(r.id), thumb(r.id, r), h('span', { class: 'edit-tag' }, '✎ 編輯大小')),
     h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
     h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
     acts, msg,
