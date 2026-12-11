@@ -94,6 +94,7 @@ export class Engine {
     this.enabled = s.enabled !== false;
     this._syncCustom(s.custom || []);
     this.mixer.setMonitorVolume(s.monitorVolume ?? 0.6);
+    this.mixer.sfxVolume = s.sfxVolume ?? 1;
     this.mixer.sendToMeeting = s.mixAudio !== false;
     // 有啟用的反應要聽聲音（響指）才開始聽麥克風
     const listen = this.enabled && this.states.some((st) => st.needs.has('audio') && this.cfg(st.r.id).enabled !== false && this.cfg(st.r.id).needSound !== false);

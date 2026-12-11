@@ -83,6 +83,12 @@ function renderGlobal() {
   g.append(toggle('啟用', 'enabled'));
   g.append(toggle('在 Meet 顯示除錯面板', 'showDebug'));
   g.append(toggle('音效送進會議（其他人聽得到）', 'mixAudio'));
+  g.append(toggle('試鏡頁畫面鏡像顯示（只改顯示，別人看到的不變）', 'mirror'));
+  const sfx = el('input', { type: 'range', min: 0, max: 1.5, step: 0.05 });
+  const sfxTxt = el('span', { text: `${Math.round((s.sfxVolume ?? 1) * 100)}%` });
+  sfx.value = s.sfxVolume ?? 1;
+  sfx.oninput = () => { s.sfxVolume = Number(sfx.value); sfxTxt.textContent = `${Math.round(s.sfxVolume * 100)}%`; save(); };
+  g.append(el('label', { class: 'row' }, el('span', { text: '音效總音量（別人聽到的也會變）' }), sfx, sfxTxt));
   const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05 });
   vol.value = s.monitorVolume;
   vol.oninput = () => { s.monitorVolume = Number(vol.value); save(); };

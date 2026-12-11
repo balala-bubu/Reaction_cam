@@ -8,6 +8,7 @@ export class AudioMixer {
     this.monitor = null;
     this.wrapped = 0;
     this.monitorVolume = 0.6;
+    this.sfxVolume = 1; // 音效總音量（0.12.5）
     // 響指偵測：聽麥克風裡短促的「啪」（高頻、瞬間很大聲、馬上消失）
     this.listenClicks = false; // 有啟用需要聲音的反應才聽（引擎會設定）
     this.analysers = [];
@@ -164,8 +165,11 @@ export class AudioMixer {
     if (this.ctx.state !== 'running') this.ctx.resume();
     const s = this.ctx.createBufferSource();
     s.buffer = buffer;
-    s.connect(this.monitor);
-    if (this.sendToMeeting !== false) for (const o of this.outputs) if (o.out.readyState === 'live') s.connect(o.dest);
+    const g = this.ctx.createGain();
+    g.gain.value = this.sfxVolume;
+    s.connect(g);
+    g.connect(this.monitor);
+    if (this.sendToMeeting !== false) for (const o of this.outputs) if (o.out.readyState === 'live') g.connect(o.dest);
     const off = this.onset(buffer);
     s.start(0, off);
     // 0.6.3：自己放的音效會從喇叭被麥克風收進來（響指用的收音沒有回音消除），被當成「啪」→ 播放期間不聽

@@ -1,8 +1,8 @@
-// 反應：握拳朝鏡頭出拳＋嘴巴張大（尖叫）→ 貓
+// 反應：握拳朝鏡頭出拳＋嘴巴張大（尖叫）→ 嘲諷貓咪
 export default {
   id: 'punch-scream',
-  asset: '出拳尖叫', // 素材資料夾裡的檔名（例如 素材/出拳尖叫.jpg、素材/出拳尖叫.mp3）
-  name: '出拳＋尖叫 → 貓',
+  asset: '嘲諷貓咪', // 素材資料夾裡的檔名（例如 素材/嘲諷貓咪.jpg、素材/嘲諷貓咪.mp3）
+  name: '出拳＋尖叫 → 嘲諷貓咪',
   trigger: { all: [{ detector: 'fistPunch' }, { detector: 'mouthOpen', params: { full: 0.3 } }], holdMs: 120, cooldownMs: 2500 },
   effect: {
     type: 'popupImage',

@@ -413,13 +413,19 @@ function popFill(full) {
   if (!full && pop.firstChild?.classList?.contains('rows')) { pop.firstChild.replaceChildren(...popRows()); syncPopBtns(); return; }
   const a = app();
   const mirror = h('button', { class: 'ghost', id: 'pop-mirror' });
-  mirror.onclick = () => { $('v').classList.toggle('mirror'); syncPopBtns(); };
+  mirror.onclick = () => { const on = !S.mirror; $('v').classList.toggle('mirror', on); save((s) => { s.mirror = on; }); syncPopBtns(); };
+  const vol = h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, id: 'pop-vol' });
+  vol.value = S.sfxVolume ?? 1;
+  const volTxt = h('span', {}, Math.round(vol.value * 100) + '%');
+  vol.oninput = () => { volTxt.textContent = Math.round(vol.value * 100) + '%'; };
+  vol.onchange = () => { const v = Number(vol.value); save((s) => { s.sfxVolume = v; }); };
   const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
   const plate = h('button', { class: 'ghost', id: 'pop-plate', onclick: () => { pop.hidden = true; shootPlate(); } }, '📷 拍背景');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'psub', style: 'margin-top:6px' }, '畫面是別人在會議裡看到的樣子（沒有鏡像）'),
+    h('div', { class: 'row' }, h('span', {}, '音效音量'), h('span', { class: 'vol' }, vol, volTxt)),
+    h('div', { class: 'psub', style: 'margin-top:6px' }, '鏡像只改這裡的顯示（像 Meet 的自己畫面）；別人看到的還是沒有鏡像'),
     h('div', { class: 'btns' }, plate, mirror, adv, opt),
     h('div', { class: 'psub', style: 'margin-top:6px' }, '拍背景：響指消失、瞬間移動用。按下後 3 秒內離開鏡頭。'));
   syncPopBtns();
@@ -502,6 +508,7 @@ $('go').onclick = async () => {
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {
   S = mergeSettings(res[STORAGE_KEY]);
+  $('v').classList.toggle('mirror', !!S.mirror);
   await refreshShown();
   renderCats();
   renderSaveBar();
@@ -512,6 +519,7 @@ chrome.storage.onChanged.addListener(async (ch, area) => {
   if (area !== 'local' || !ch[STORAGE_KEY]) return;
   if (selfSave > 0) { selfSave--; return; }
   S = mergeSettings(ch[STORAGE_KEY].newValue);
+  $('v').classList.toggle('mirror', !!S.mirror);
   await refreshShown();
   if (!openId) renderGrid();
 });

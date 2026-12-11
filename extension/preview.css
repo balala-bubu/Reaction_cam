@@ -155,3 +155,4 @@ html,body{overflow-x:clip}
  .card{transform:translateX(calc(var(--dir,1) * 14px))}
  .card,.arrow,.chk{-webkit-tap-highlight-color:transparent}
 }
+.pop .vol{display:flex;align-items:center;gap:6px}.pop .vol input{width:110px}

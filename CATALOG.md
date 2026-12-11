@@ -67,11 +67,11 @@
 | shocked-hands | 抱頭張嘴 → 驚嚇 | handsOnHead ＋ mouthOpen（維持 120ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | monkey-point | 食指朝上＋笑 → 猴子 | pointingUp ＋ smile（維持 120ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | ear-listen | 手放耳朵旁 → 在聽 | handToEar（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
-| shaka-cat | 🤙 手勢 → 貓 | shaka（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
+| shaka-cat | 🤙 手勢 → 酷貓咪 | shaka（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | cinema-hands | 雙手舉高 → Absolute Cinema | handsUp（維持 200ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | laugh-up | 仰頭大笑 → 大笑 | headTiltUp ＋ laugh（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | me-shocked | 指自己＋張嘴 → 我？ | pointAtSelf ＋ mouthOpen（維持 150ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
-| punch-scream | 出拳＋尖叫 → 貓 | fistPunch ＋ mouthOpen（維持 120ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
+| punch-scream | 出拳＋尖叫 → 嘲諷貓咪 | fistPunch ＋ mouthOpen（維持 120ms，冷卻 2500ms） | popupImage | threshold(range)、image(image)、sound(audio) |
 | snap-vanish | 彈響指 → 化成灰消失／再彈回來 | snap（維持 0ms，冷卻 1500ms） | dust | threshold(range)、needSound(toggle)、sound(audio)、soundBack(audio) |
 | teleport-vanish | 兩指點額頭 → 瞬間移動消失／再點一次回來 | twoFingersForehead（維持 100ms，冷卻 1000ms） | teleport | threshold(range)、sound(audio)、soundBack(audio) |
 | kamehameha | 雙手上下捧球集氣 → 龜派氣功（手腕靠攏往前推發射） | kamehameha（維持 250ms，冷卻 1500ms） | kamehameha | threshold(range)、sound(audio)、soundFire(audio) |

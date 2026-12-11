@@ -1,8 +1,8 @@
-// 反應：🤙 手勢 → 貓
+// 反應：🤙 手勢 → 酷貓咪
 export default {
   id: 'shaka-cat',
-  asset: '打電話手勢', // 素材資料夾裡的檔名（例如 素材/打電話手勢.jpg、素材/打電話手勢.mp3）
-  name: '🤙 手勢 → 貓',
+  asset: '酷貓咪', // 素材資料夾裡的檔名（例如 素材/酷貓咪.jpg、素材/酷貓咪.mp3）
+  name: '🤙 手勢 → 酷貓咪',
   trigger: { detector: 'shaka', holdMs: 150, cooldownMs: 2500 },
   effect: {
     type: 'popupImage',
