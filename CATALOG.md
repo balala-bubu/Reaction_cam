@@ -78,7 +78,7 @@
 | gear-third | 大拇指放嘴巴吹氣 → 三檔（拳頭變巨大） | thumbBlow（維持 200ms，冷卻 1500ms） | gearThird | threshold(range)、sound(audio)、soundFire(audio)、soundPunch(audio) |
 | spider-web | 蜘蛛人手勢揮一下 → 射出蜘蛛絲 | spiderWeb（維持 0ms，冷卻 300ms） | spiderWeb | threshold(range)、sound(audio)、soundStick(audio) |
 | finger-gun | 手槍手勢往上翹 → 開槍（火花＋彈孔） | fingerGun（維持 0ms，冷卻 250ms） | fingerGun | threshold(range)、flick(range)、sound(audio) |
-| hands-head-calm | 抱頭閉嘴 → 飄起來＋背景音樂 | handsBehindHead ＋ handsNotInFront ＋ mouthClosed（維持 400ms，冷卻 2500ms） | floatUp | threshold(range)、image(image)、sound(audio) |
+| hands-head-calm | 抱頭閉嘴 → whistle baby | handsBehindHead ＋ handsNotInFront ＋ mouthClosed（維持 400ms，冷卻 2500ms） | floatUp | threshold(range)、image(image)、sound(audio) |
 | finger-frame | 拇指食指互碰後拉開 → 異世界之框 | fingerFrame（維持 100ms，冷卻 300ms） | otherWorld | threshold(range) |
 | hands-overlap | 雙手交疊手背朝上 → 飄起來＋背景音樂 | handsOverlapBack ＋ wristsTogether（維持 300ms，冷卻 2500ms） | floatUp | threshold(range)、needBack(toggle)、image(image)、sound(audio) |
 | claws | 握拳往下甩 → 伸出金屬爪／再甩一次收回 | clawFlick（維持 0ms，冷卻 300ms） | claws | swing(range)、sound(audio)、soundBack(audio)、soundSlash(audio)、soundStab(audio) |

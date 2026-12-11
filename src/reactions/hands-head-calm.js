@@ -3,7 +3,7 @@
 export default {
   id: 'hands-head-calm',
   asset: '抱頭閉嘴', // 素材/抱頭閉嘴.jpg、素材/抱頭閉嘴.mp3（背景音樂）
-  name: '抱頭閉嘴 → 飄起來＋背景音樂',
+  name: '抱頭閉嘴 → whistle baby',
   priority: -2, // 籠統（閉嘴＝平常狀態）：手在頭附近時讓瞬間移動等更明確的手勢先
   trigger: {
     all: [
