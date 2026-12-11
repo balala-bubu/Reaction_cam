@@ -463,7 +463,7 @@ import fistPunch from '../src/detectors/fist-punch.js';
   const m = new AudioMixer();
   const click = { getFloatTimeDomainData(b) { b.fill(0.001); b[500] = 0.5; } };
   m.analysers = [click];
-  m.ctx = { state: 'running', createBufferSource: () => ({ connect() {}, start() {} }) }; m.monitor = {};
+  m.ctx = { state: 'running', createBufferSource: () => ({ connect() {}, start() {} }), createGain: () => ({ gain: {}, connect() {} }) }; m.monitor = {};
   const buf = { duration: 0.7, sampleRate: 48000, getChannelData: () => { const d = new Float32Array(100); d[0] = 1; return d; } };
   m.play(buf);
   m._pollClicks();
