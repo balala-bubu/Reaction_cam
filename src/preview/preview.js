@@ -464,6 +464,7 @@ function syncPopBtns() {}
 function shootPlate() {
   const e = engine(); if (!e?.scene) return;
   e.scene.captureIn(3000);
+  const pb = $('plate'); pb.classList.add('busy'); setTimeout(() => pb.classList.remove('busy'), 3000);
   const c = $('cue'), t0 = performance.now();
   let last = 0;
   c.hidden = false;
@@ -530,7 +531,7 @@ async function openCam() {
     camStream = s;
     $('v').srcObject = new MediaStream(s.getVideoTracks());
     $('start').style.display = 'none';
-  } catch (e) { $('err').textContent = '打不開攝影機：' + (e.message || e); }
+  } catch (e) { $('err').textContent = '打不開攝影機：' + (e.message || e); $('start').style.display = ''; }
   syncControls();
 }
 // 關鏡頭：真的停掉攝影機和麥克風（燈會熄），再開就重新要一次
@@ -540,7 +541,7 @@ function closeCam() {
   camStream = null;
   $('v').srcObject = null;
   const e = engine(); if (e) e.pipelines.length = 0; // 試鏡頁自己的狀態膠囊用；重開時管線會重新登記
-  $('start').style.display = '';
+  // 第一次用畫面中間的按鈕開；之後開關都用下面的控制列，中間不再顯示（0.14.6）
   syncControls();
 }
 $('go').onclick = openCam;
@@ -554,7 +555,7 @@ function showVolume(v) {
 }
 function syncControls() {
   const on = !!camStream, cam = $('cam');
-  cam.classList.toggle('off', !on);
+  cam.classList.toggle('off', !on); cam.classList.toggle('on', on);
   cam.setAttribute('aria-label', on ? '關閉鏡頭' : '開啟鏡頭');
   $('cam-txt').textContent = on ? '關鏡頭' : '開鏡頭';
   const m = $('v').classList.contains('mirror'), mir = $('mir');

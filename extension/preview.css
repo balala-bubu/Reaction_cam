@@ -177,7 +177,7 @@ html,body{overflow-x:clip}
 .modal{background:#fff;border-radius:16px;padding:18px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .modal h3{margin:0 0 10px;font-size:16px;color:var(--ink)}
 
-/* 畫面下方的常用控制（0.14.4）：膠囊按鈕＋拉桿，跟 Logo 的 Cam 徽章同一套藍 */
+/* 畫面下方的常用控制（0.14.4；0.14.6 統一：平常白底，開著／按下才變藍） */
 .controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:14px}
 .ctl,.volume{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:999px;border:2px solid var(--line);background:#fff;color:var(--ink);font-weight:600;font-size:15px}
 .ctl{transition:background .15s,border-color .15s,color .15s,transform .1s}
@@ -185,9 +185,8 @@ html,body{overflow-x:clip}
 .ctl:focus-visible,.volume:focus-within{outline:3px solid rgba(47,123,255,.35);outline-offset:2px}
 .ctl svg,.volume svg{width:22px;height:22px;flex:none}
 .ctl .i-off{display:none}
-#cam.off{background:var(--coral);border-color:var(--coral);color:var(--ink)}
 #cam.off .i-on{display:none}#cam.off .i-off{display:block}
-.ctl.on{background:var(--main);border-color:var(--main);color:#fff}
+.ctl.on,.ctl.busy{background:var(--main);border-color:var(--main);color:#fff}
 .ctl:disabled{opacity:.45;cursor:not-allowed;transform:none}.ctl:disabled:hover{border-color:var(--line)}
 .volume{cursor:default}.volume .vlab{color:var(--muted)}
 .volume .vtxt{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
