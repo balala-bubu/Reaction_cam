@@ -176,3 +176,29 @@ html,body{overflow-x:clip}
 .modal-bg{position:fixed;inset:0;background:rgba(20,22,40,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:#fff;border-radius:16px;padding:18px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .modal h3{margin:0 0 10px;font-size:16px;color:var(--ink)}
+
+/* 畫面下方的常用控制（0.14.4）：膠囊按鈕＋拉桿，跟 Logo 的 Cam 徽章同一套藍 */
+.controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.ctl,.volume{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:999px;border:2px solid var(--line);background:#fff;color:var(--ink);font-weight:600;font-size:15px}
+.ctl{transition:background .15s,border-color .15s,color .15s,transform .1s}
+.ctl:hover{border-color:var(--brand)}.ctl:active{transform:scale(.96)}
+.ctl:focus-visible,.volume:focus-within{outline:3px solid rgba(47,123,255,.35);outline-offset:2px}
+.ctl svg,.volume svg{width:22px;height:22px;flex:none}
+.ctl .i-off{display:none}
+#cam.off{background:var(--coral);border-color:var(--coral);color:var(--ink)}
+#cam.off .i-on{display:none}#cam.off .i-off{display:block}
+.ctl.on{background:var(--main);border-color:var(--main);color:#fff}
+.volume{cursor:default}.volume .vlab{color:var(--muted)}
+.volume .vtxt{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.volume input[type=range]{-webkit-appearance:none;appearance:none;width:150px;height:8px;border-radius:4px;margin:0 4px;cursor:pointer;
+  background:linear-gradient(90deg,var(--brand) var(--p,66.7%),#E3E6F0 var(--p,66.7%))}
+.volume input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:5px solid var(--main);box-shadow:0 1px 4px rgba(35,38,58,.25)}
+.volume input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:5px solid var(--main);box-shadow:0 1px 4px rgba(35,38,58,.25)}
+@media (max-width:720px){
+ .controls{gap:8px;margin-top:10px}
+ .ctl,.volume{height:44px;padding:0 14px;font-size:14px}
+ .volume{flex:1 1 100%;justify-content:center}.volume input[type=range]{flex:1;width:auto}
+ #app.detail-mode .controls{margin-top:6px}
+ #app.detail-mode .ctl span,#app.detail-mode .volume .vlab{display:none}
+ #app.detail-mode .volume{flex:1 1 auto}
+}

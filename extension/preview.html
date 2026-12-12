@@ -36,6 +36,24 @@
         <div id="hud" class="hud" hidden></div>
         <div id="cue" class="cue" hidden></div>
       </div>
+      <!-- 常用控制（0.14.4）：開關鏡頭、鏡像、音效音量 -->
+      <div class="controls" id="controls">
+        <button id="cam" class="ctl" type="button">
+          <svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="3"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>
+          <svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.5h3.5a3 3 0 0 1 3 3v1l5-3v9l-3.2-1.9"/><path d="M15.5 15.5a3 3 0 0 1-3 2H5.5a3 3 0 0 1-3-3v-5a3 3 0 0 1 2-2.8"/><path d="M3 3l18 18"/></svg>
+          <span id="cam-txt">開鏡頭</span>
+        </button>
+        <button id="mir" class="ctl" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M8.5 7L3 17h5.5z"/><path d="M15.5 7L21 17h-5.5z"/></svg>
+          <span>鏡像</span>
+        </button>
+        <label class="volume" for="vol">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+          <span class="vlab">音效</span>
+          <input id="vol" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="音效音量">
+          <span id="vol-txt" class="vtxt">100%</span>
+        </label>
+      </div>
     </section>
 
     <section id="home" class="home-col">

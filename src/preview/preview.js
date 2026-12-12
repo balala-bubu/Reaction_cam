@@ -452,27 +452,17 @@ function popFill(full) {
   const pop = $('pop');
   if (!full && pop.firstChild?.classList?.contains('rows')) { pop.firstChild.replaceChildren(...popRows()); syncPopBtns(); return; }
   const a = app();
-  const mirror = h('button', { class: 'ghost', id: 'pop-mirror' });
-  mirror.onclick = () => { const on = !S.mirror; $('v').classList.toggle('mirror', on); save((s) => { s.mirror = on; }); syncPopBtns(); };
-  const vol = h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, id: 'pop-vol' });
-  vol.value = S.sfxVolume ?? 1;
-  const volTxt = h('span', {}, Math.round(vol.value * 100) + '%');
-  vol.oninput = () => { volTxt.textContent = Math.round(vol.value * 100) + '%'; };
-  vol.onchange = () => { const v = Number(vol.value); save((s) => { s.sfxVolume = v; }); };
   const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
   const plate = h('button', { class: 'ghost', id: 'pop-plate', onclick: () => { pop.hidden = true; shootPlate(); } }, '📷 拍背景');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'row' }, h('span', {}, '音效音量'), h('span', { class: 'vol' }, vol, volTxt)),
-    h('div', { class: 'psub', style: 'margin-top:6px' }, '鏡像只改這裡的顯示（像 Meet 的自己畫面）；別人看到的還是沒有鏡像'),
-    h('div', { class: 'btns' }, plate, mirror, adv, opt),
+    h('div', { class: 'btns' }, plate, adv, opt),
     h('div', { class: 'psub', style: 'margin-top:6px' }, '拍背景：響指消失、瞬間移動用。按下後 3 秒內離開鏡頭。'));
   syncPopBtns();
 }
 function syncPopBtns() {
-  const m = $('pop-mirror'); if (m) m.textContent = $('v').classList.contains('mirror') ? '取消鏡像' : '鏡像顯示';
-  const p = $('pop-plate'); if (p) p.disabled = !engine()?.pipelines.length;
+  const p = $('pop-plate'); if (p) p.disabled = !camStream;
 }
 // 拍背景（0.12.4，跟 Meet 面板的同一個功能）：倒數 3 秒後整張畫面當背景，倒數顯示在畫面中間
 function shootPlate() {
@@ -535,20 +525,56 @@ function unlockAudio() {
 }
 document.addEventListener('pointerdown', () => { if (app()?.mixer?.ctx?.state !== 'running') unlockAudio(); }, { capture: true });
 
-$('go').onclick = async () => {
+let camStream = null;
+async function openCam() {
   unlockAudio();
   $('err').textContent = '';
   try {
     const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
+    camStream = s;
     $('v').srcObject = new MediaStream(s.getVideoTracks());
     $('start').style.display = 'none';
   } catch (e) { $('err').textContent = '打不開攝影機：' + (e.message || e); }
-};
+  syncControls();
+}
+// 關鏡頭：真的停掉攝影機和麥克風（燈會熄），再開就重新要一次
+function closeCam() {
+  if (!camStream) return;
+  for (const t of camStream.getTracks()) { try { t.stop(); } catch {} }
+  camStream = null;
+  $('v').srcObject = null;
+  const e = engine(); if (e) e.pipelines.length = 0; // 試鏡頁自己的狀態膠囊用；重開時管線會重新登記
+  $('start').style.display = '';
+  syncControls();
+}
+$('go').onclick = openCam;
+
+// ---------- 畫面下方的常用控制（0.14.4）----------
+function setMirror(on) { $('v').classList.toggle('mirror', on); syncControls(); }
+function showVolume(v) {
+  const r = $('vol'); r.value = v;
+  r.style.setProperty('--p', (v / Number(r.max)) * 100 + '%');
+  $('vol-txt').textContent = Math.round(v * 100) + '%';
+}
+function syncControls() {
+  const on = !!camStream, cam = $('cam');
+  cam.classList.toggle('off', !on);
+  cam.setAttribute('aria-label', on ? '關閉鏡頭' : '開啟鏡頭');
+  $('cam-txt').textContent = on ? '關鏡頭' : '開鏡頭';
+  const m = $('v').classList.contains('mirror'), mir = $('mir');
+  mir.classList.toggle('on', m); mir.setAttribute('aria-pressed', String(m));
+  mir.title = '鏡像只改這裡的顯示（像 Meet 的自己畫面）；別人看到的還是沒有鏡像';
+}
+$('cam').onclick = () => (camStream ? closeCam() : openCam());
+$('mir').onclick = () => { const on = !S.mirror; setMirror(on); save((s) => { s.mirror = on; }); };
+$('vol').oninput = () => showVolume(Number($('vol').value));
+$('vol').onchange = () => { const v = Number($('vol').value); save((s) => { s.sfxVolume = v; }); };
+syncControls();
 
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {
   S = mergeSettings(res[STORAGE_KEY]);
-  $('v').classList.toggle('mirror', !!S.mirror);
+  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1);
   await refreshShown();
   renderCats();
   renderSaveBar();
@@ -559,7 +585,7 @@ chrome.storage.onChanged.addListener(async (ch, area) => {
   if (area !== 'local' || !ch[STORAGE_KEY]) return;
   if (selfSave > 0) { selfSave--; return; }
   S = mergeSettings(ch[STORAGE_KEY].newValue);
-  $('v').classList.toggle('mirror', !!S.mirror);
+  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1);
   await refreshShown();
   if (!openId) renderGrid();
 });
