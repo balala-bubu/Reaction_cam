@@ -454,16 +454,12 @@ function popFill(full) {
   const a = app();
   const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
-  const plate = h('button', { class: 'ghost', id: 'pop-plate', onclick: () => { pop.hidden = true; shootPlate(); } }, '📷 拍背景');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'btns' }, plate, adv, opt),
-    h('div', { class: 'psub', style: 'margin-top:6px' }, '拍背景：響指消失、瞬間移動用。按下後 3 秒內離開鏡頭。'));
+    h('div', { class: 'btns' }, adv, opt));
   syncPopBtns();
 }
-function syncPopBtns() {
-  const p = $('pop-plate'); if (p) p.disabled = !camStream;
-}
+function syncPopBtns() {}
 // 拍背景（0.12.4，跟 Meet 面板的同一個功能）：倒數 3 秒後整張畫面當背景，倒數顯示在畫面中間
 function shootPlate() {
   const e = engine(); if (!e?.scene) return;
@@ -564,8 +560,10 @@ function syncControls() {
   const m = $('v').classList.contains('mirror'), mir = $('mir');
   mir.classList.toggle('on', m); mir.setAttribute('aria-pressed', String(m));
   mir.title = '鏡像只改這裡的顯示（像 Meet 的自己畫面）；別人看到的還是沒有鏡像';
+  $('plate').disabled = !on;
 }
 $('cam').onclick = () => (camStream ? closeCam() : openCam());
+$('plate').onclick = () => shootPlate();
 $('mir').onclick = () => { const on = !S.mirror; setMirror(on); save((s) => { s.mirror = on; }); };
 $('vol').oninput = () => showVolume(Number($('vol').value));
 $('vol').onchange = () => { const v = Number($('vol').value); save((s) => { s.sfxVolume = v; }); };

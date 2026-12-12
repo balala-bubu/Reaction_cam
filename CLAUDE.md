@@ -185,3 +185,4 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 ## 0.14.3～0.14.4：品牌外觀、畫面下方控制
 - 試鏡頁換新 Logo（preview.html `.logo`：Reacti＋鏡頭 o＋n、藍色 Cam 相機徽章）與品牌色：品牌藍 #2F7BFF、按鈕藍 #1F6AE8（白字對比夠）、墨色 #23263A、點綴黃 #FFC93C／珊瑚 #FF6B57、方格筆記本底（body 格線 26px）、Fredoka 圓體（Google Fonts）。各類別只換卡片底色（--bg／--tint），按鈕一律 --main。
 - 畫面下方 `.controls`：開關鏡頭（`closeCam()` 真的停掉軌道、清 engine.pipelines 給膠囊判斷）、鏡像、音效音量拉桿（sfxVolume）；狀態選單裡的鏡像／音量已拿掉。
+- 0.14.5：擴充 icon／分頁小圖示（`extension/icons/icon-16/32/48/128.png`，藍底白相機＋笑臉鏡頭；48 以下拿掉觀景窗，16 只留鏡頭），manifest `icons`＋`action.default_icon`，三個頁面加 favicon。「拍背景」從狀態選單移到控制列鏡像旁邊（`#plate`，鏡頭沒開時 disabled）。

@@ -188,6 +188,7 @@ html,body{overflow-x:clip}
 #cam.off{background:var(--coral);border-color:var(--coral);color:var(--ink)}
 #cam.off .i-on{display:none}#cam.off .i-off{display:block}
 .ctl.on{background:var(--main);border-color:var(--main);color:#fff}
+.ctl:disabled{opacity:.45;cursor:not-allowed;transform:none}.ctl:disabled:hover{border-color:var(--line)}
 .volume{cursor:default}.volume .vlab{color:var(--muted)}
 .volume .vtxt{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .volume input[type=range]{-webkit-appearance:none;appearance:none;width:150px;height:8px;border-radius:4px;margin:0 4px;cursor:pointer;
