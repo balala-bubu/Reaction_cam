@@ -1,4 +1,5 @@
 // 僅疊在試鏡頁 video 上，與輸出影像的 canvas 完全分開。
+import { drawAxes } from './axes.js';
 const fingers = [[0,1,2,3,4], [0,5,6,7,8], [5,9,10,11,12], [9,13,14,15,16], [13,17,18,19,20], [17,0]];
 const body = [[15,13,11,12,14,16], [11,23,24,12], [23,25,27], [24,26,28]];
 const face = [[70,63,105,66,107], [300,293,334,296,336], [33,159,133,145,33],
@@ -15,14 +16,15 @@ export function mountSkeleton(video, engine, enabled) {
   function hide() { canvas.hidden = true; }
   video.addEventListener('emptied', hide);
   engine.listeners.add((frame) => {
-    if (!enabled() || !engine.enabled || !video.srcObject || !video.videoWidth) return hide();
+    if ((!enabled() && !engine.previewAxes) || !engine.enabled || !video.srcObject || !video.videoWidth) return hide();
     const w = video.videoWidth, h = video.videoHeight;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.clearRect(0, 0, w, h);
     const scale = Math.max(1, w / 640);
     ctx.lineWidth = 1.5 * scale;
     ctx.lineJoin = 'round';
-    drawJoints(ctx, frame, w, h, scale);
+    if (enabled()) drawJoints(ctx, frame, w, h, scale);
+    if (engine.previewAxes) drawAxes(ctx, frame.anchors, h);
     canvas.hidden = false;
     clearTimeout(expiry);
     expiry = setTimeout(hide, 300);

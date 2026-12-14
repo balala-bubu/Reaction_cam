@@ -441,6 +441,7 @@ function popRows() {
   const STATUS = { waiting: '等待載入', loading: '載入中', ready: '就緒', error: '出錯' };
   return [
     row('版本', VERSION),
+    ...(e?.previewAxes ? [row('3D 定位', Object.keys(f?.anchors || {}).length + ' 點 · 紅 X 綠 Y 藍 Z')] : []),
     row('偵測器', d ? (STATUS[d.status] || d.status) + (d.status === 'ready' ? ` · ${d.fps.toFixed(0)} 次/秒` : '') : '—'),
     row('輸入 / 推論', d && e?.pipelines.length ? `${d.size} · ${d.inferMs.toFixed(0)} ms` : '—'),
     row('手部偵測', d && e?.pipelines.length ? `${d.handFps.toFixed(1)} 次/秒` : '—'),
@@ -460,14 +461,23 @@ function popFill(full) {
     await save((s) => { s.previewSkeleton = !s.previewSkeleton; });
     syncPopBtns();
   } });
+  const axes = h('button', { id: 'tracking-axes', class: 'ghost', onclick: () => {
+    engine().previewAxes = !engine().previewAxes;
+    syncPopBtns();
+  } });
   const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'btns' }, bones, h('button', { class: 'ghost', onclick: () => { pop.hidden = true; showLab(); } }, '動作回放'), adv, opt));
+    h('div', { class: 'btns' }, bones, axes, h('button', { class: 'ghost', onclick: () => { pop.hidden = true; showLab(); } }, '動作回放'), adv, opt));
   syncPopBtns();
 }
 function syncPopBtns() {
+  const axis = $('tracking-axes');
+  if (axis) {
+    axis.textContent = engine().previewAxes ? '隱藏 3D 定位' : '顯示 3D 定位';
+    axis.setAttribute('aria-pressed', String(engine().previewAxes));
+  }
   const b = $('bones');
   if (!b) return;
   b.textContent = S?.previewSkeleton ? '隱藏骨架' : '顯示骨架';
@@ -553,7 +563,7 @@ function closeCam() {
   for (const t of camStream.getTracks()) { try { t.stop(); } catch {} }
   camStream = null;
   $('v').srcObject = null;
-  const e = engine(); if (e) e.pipelines.length = 0; // 試鏡頁自己的狀態膠囊用；重開時管線會重新登記
+  const e = engine(); if (e) { e.pipelines.length = 0; e.tracking.reset(); e.lastFrame = null; } // 試鏡頁自己的狀態膠囊用；重開時管線會重新登記
   // 第一次用畫面中間的按鈕開；之後開關都用下面的控制列，中間不再顯示（0.14.6）
   syncControls();
 }
