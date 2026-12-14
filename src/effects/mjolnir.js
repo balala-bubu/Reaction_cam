@@ -209,14 +209,15 @@ export default {
   name: 'mjolnir',
   continuous: true,
   blocksOthers: true, // 握著鎚子的時候不觸發別的（往下揮、張手都會被別的反應誤認）
-  description: '雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；握拳後張開手或手離開畫面＝鎚子掉下去',
+  description: '雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去',
   params: {
-    size: '鎚子全長（幾個手掌長），預設 2.6',
-    maxLen: '鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到鎚頭跑出畫面），預設 0.62',
+    size: '鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）',
+    maxLen: '鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85',
     flyMs: '飛過來要多久（毫秒），預設 700',
     strikeMs: '一次雷擊多久（毫秒），預設 1500',
     dropMs: '放開後掉下去要多久（毫秒），預設 1000',
-    leadMs: '往前預測多久補偵測延遲（毫秒），預設 70',
+    leadMs: '往前預測多久補偵測延遲（毫秒），預設 110',
+    throwMs: '丟出去到飛回手上要多久（毫秒），預設 1500',
   },
   duration(o, phase) {
     if (phase === 'charge') return Infinity;
@@ -278,8 +279,28 @@ export default {
         const k = (now - S.caught) / 1000, rec = Math.exp(-k * 9) * Math.sin(k * 30) * 0.06;
         const back = S.side ? [S.side * tgt.s * LEN * rec, -tgt.s * LEN * rec * 0.4, 0] : [0, 0, 0];
         pose = { pos: add(tgt.pos, back), q: qMul(tgt.q, qAxis([0, 1, 0], rec * 2)), s: tgt.s };
+        // 0.15.1 甩鎚：手在頭頂畫圈 → 鎚子以柄尾為軸、在手旁邊水平甩圈，越甩越快
+        const spinOn = live.spinning && !S.thr;
+        S.spinK = clamp01((S.spinK ?? 0) + (spinOn ? dt / 0.35 : -dt / 0.3));
+        S.spinLvl = clamp01((S.spinLvl ?? 0) + (spinOn ? dt / 3.5 : -dt / 1.2));
+        if (S.spinK > 0) {
+          S.spinAng = (S.spinAng ?? 0) + (7 + 20 * S.spinLvl) * dt;
+          const sq = spinPose(tgt.pos, S.spinAng, tgt.s);
+          pose = { pos: lerp3(pose.pos, sq.pos, smooth(S.spinK, 0, 1)), q: qSlerp(pose.q, sq.q, smooth(S.spinK, 0, 1)), s: pose.s };
+          if (spinOn && S.spinLvl > 0.15 && now - (S.whooshAt ?? -1e9) > 650 - 300 * S.spinLvl) { S.whooshAt = now; assets.sfx?.('sound', 'hammerWhoosh'); }
+        } else S.spinAng = 0;
+        // 0.15.1 丟出去：飛向鏡頭砸一下 → 彈開 → 飛回手上
+        if (live.throw && live.throw.id !== S.throwId) {
+          S.throwId = live.throw.id;
+          S.thr = { t0: now, from: { ...pose }, power: 0.5 + 0.5 * (S.spinLvl ?? 0) };
+          S.spinK = 0; S.spinLvl = 0;
+        }
+        if (S.thr) {
+          const r = throwPose(S, S.thr, now, w, h, { pos: tgt.pos, q: tgt.q, s: tgt.s }, assets);
+          if (r) pose = r; else { S.thr = null; S.caught = now; S.burstAt = now; S.shakeAt = now; S.shakeAmp = 0.015; assets.sfx?.('soundCatch', 'thunderCatch'); }
+        }
       }
-      if (H && fresh) {
+      if (H && fresh && !S.thr && !(S.spinK > 0.3)) {
         occ = H.fist ? H.occ : null; // 手張開（掌心朝鏡頭）時握柄在掌心前面，不遮
         bias = pose.s * 0.9 + H.palm * 0.05;
       }
@@ -305,28 +326,42 @@ export default {
     const caught = phase === 'charge' && S.caught;
     if (caught && live.strike && live.strike.id !== S.strikeId) {
       S.strikeId = live.strike.id;
-      S.strike = { t0: now, sky: [head[0] + (Math.random() - 0.5) * w * 0.25, -h * 0.05], gen: -1 };
-      S.shakeAt = now; S.shakeAmp = 0.03;
+      const big = !!live.strike.big;
+      S.strike = { t0: now, big, sky: [head[0] + (Math.random() - 0.5) * w * 0.25, -h * 0.05], gen: -1 };
+      S.shakeAt = now; S.shakeAmp = big ? 0.055 : 0.03;
+      S.chargeK = 0;
       assets.sfx?.('soundStrike', 'thunderStrike');
     }
-    const strikeMs = o.strikeMs ?? 1500;
+    const strikeMs = (o.strikeMs ?? 1500) * (S.strike?.big ? 1.6 : 1);
     const st = S.strike && now - S.strike.t0 < strikeMs ? S.strike : null;
     const sk = st ? (now - st.t0) : Infinity;
+    const BIG = st?.big ? 1 : 0;
+    // 0.15.1 集雷：舉過頭停 2 秒，天上一道閃電一直劈在鎚子上
+    const chargeOn = caught && live.charged && !st && !S.thr;
+    if (chargeOn && !(S.chargeK > 0)) assets.sfx?.('soundCharge', 'thunderCharge');
+    S.chargeK = clamp01((S.chargeK ?? 0) + (chargeOn ? dt / 0.5 : -dt / 0.3));
+    const chK = S.chargeK * alpha;
+    const chFlick = chK > 0 ? 0.65 + 0.35 * Math.sin(now * 0.05) * Math.sin(now * 0.031 + 1) : 0;
+    // 丟出去砸到鏡頭的那一下
+    const imp = S.impactAt != null ? now - S.impactAt : Infinity;
+    const impK = imp < 1400 ? 1 - smooth(imp, 0, 1400) : 0;
+    const impFlash = imp < 400 ? Math.exp(-imp / 90) : 0;
     // 閃光節奏：0、110、240ms 各閃一下，之後慢慢暗下去
-    const pulse = st ? Math.max(...[0, 110, 240].map((p0, i) => (sk >= p0 ? Math.exp(-(sk - p0) / 70) * (i === 1 ? 0.75 : 1) : 0))) : 0;
+    const pulse = st ? Math.max(...(BIG ? [0, 90, 200, 330, 520] : [0, 110, 240]).map((p0, i) => (sk >= p0 ? Math.exp(-(sk - p0) / (BIG ? 90 : 70)) * (i % 2 ? 0.75 : 1) : 0))) : 0;
     const strikeK = st ? 1 - smooth(sk, 250, strikeMs) : 0;
     // 握到那一下的電光
     const burst = S.burstAt != null ? 1 - smooth(now - S.burstAt, 0, 700) : 0;
     // 平常握著：每 1.2～3 秒竄一下電
     if (caught && !st && now > (S.nextCrackle ?? 0)) { S.crackleAt = now; S.nextCrackle = now + 1200 + Math.random() * 1800; }
     const crackle = S.crackleAt != null ? Math.max(0, 1 - (now - S.crackleAt) / 380) : 0;
-    const glowK = Math.max(strikeK * 0.9, burst * 0.8, crackle * 0.45, phase === 'charge' && t < flyMs ? 0.25 : 0) * alpha;
+    const spinGlow = (S.spinLvl ?? 0) * 0.5;
+    const glowK = Math.max(strikeK * 0.9, burst * 0.8, crackle * 0.45, chK * 0.85 * chFlick, spinGlow, impK * 0.6, phase === 'charge' && t < flyMs ? 0.25 : 0) * alpha;
 
     // ---- 1. 融進畫面：變暗偏藍（雷雨天）＋鎚子當光源 ----
-    const dark = Math.max(strikeK * 0.75, burst * 0.35, caught ? 0.12 : smooth(t, 0, flyMs) * 0.12) * (phase === 'charge' ? 1 : alpha);
+    const dark = Math.max(strikeK * (0.75 + 0.2 * BIG), burst * 0.35, chK * 0.65, impK * 0.5, spinGlow * 0.6, caught ? 0.12 : smooth(t, 0, flyMs) * 0.12) * (phase === 'charge' ? 1 : alpha);
     ctx.save();
     if (dark > 0.01) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(70,90,140,${0.6 * dark})`; ctx.fillRect(0, 0, w, h); }
-    const lit = Math.max(pulse * 1.2, burst * 0.8, crackle * 0.35) * alpha;
+    const lit = Math.max(pulse * (1.2 + 0.4 * BIG), burst * 0.8, crackle * 0.35, chK * 0.7 * chFlick, spinGlow * 0.6) * alpha;
     if (lit > 0.01) {
       ctx.globalCompositeOperation = 'lighter';
       const L = h * (0.5 + 0.6 * pulse);
@@ -346,6 +381,25 @@ export default {
         const p = headPts[(i * 3) % headPts.length], len = h * (0.12 + 0.05 * i % 3);
         ctx.strokeStyle = `rgba(190,210,255,${0.16 * a})`; ctx.lineWidth = headR * 0.18;
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] - v[0] * len, p[1] - v[1] * len); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 甩鎚：鎚頭走過的圈留下光的殘影＋風切
+    if (S.spinK > 0.2 && S.held && (S.spinLvl ?? 0) > 0.05) {
+      const k = smooth(S.spinK, 0.2, 1) * (0.35 + 0.65 * S.spinLvl) * alpha;
+      const tail = 1.2 + 2.6 * S.spinLvl; // 殘影長度（弧度）
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+      const N = 40;
+      const pt = (an) => { const sp = spinPose(S.held.pos, an, S.held.s), Cc = qCols(sp.q); return add(sp.pos, mul(Cc[2], (HEAD_C[2] - ZGRIP) * sp.s)); };
+      const P = Array.from({ length: N + 1 }, (_, i) => pt(S.spinAng - tail * (i / N)));
+      // 由尾巴往頭畫：越靠近鎚頭越亮；每段只跟下一段接，用 butt 端點（圓端點疊起來會變成一顆顆珠子）
+      for (let i = N - 1; i >= 0; i--) {
+        const f = Math.pow(1 - i / N, 1.5) * k;
+        for (const [lw, col, al] of [[headR * 1.3, '110,150,255', 0.07], [headR * 0.55, '180,205,255', 0.14], [headR * 0.14, '235,245,255', 0.35]]) {
+          ctx.strokeStyle = `rgba(${col},${al * f})`; ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.moveTo(P[i][0], P[i][1]); ctx.lineTo(P[i + 1][0], P[i + 1][1]); ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -371,7 +425,7 @@ export default {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * 1.8, 0, TAU); ctx.fill();
     }
     // 鎚頭表面竄的電弧（每 55ms 換形狀）
-    const arcK = Math.max(crackle, burst, strikeK * 0.9, phase === 'charge' && t < flyMs ? 0.35 : 0) * alpha;
+    const arcK = Math.max(crackle, burst, strikeK * 0.9, chK, spinGlow * 1.4, phase === 'charge' && t < flyMs ? 0.35 : 0) * alpha;
     if (arcK > 0.03) {
       const seed = Math.floor(now / 55);
       if (S.arcSeed !== seed) {
@@ -389,31 +443,83 @@ export default {
       const lw = Math.max(1, headR * 0.018);
       for (const a of S.arcs) if (a.show) drawBolt(ctx, a.pts, lw, arcK);
     }
+    // 集雷：天上一道（大的＋旁邊細的）閃電一直劈在鎚頭上，每 70ms 換形狀
+    if (chK > 0.02) {
+      const seed = Math.floor(now / 70);
+      if (S.chSeed !== seed) {
+        S.chSeed = seed;
+        const sx = head[0] + (Math.random() - 0.5) * w * 0.12;
+        S.chBolt = boltTree(sx, -h * 0.05, head[0], head[1], h, 3);
+        S.chSide = boltTree(head[0] + (Math.random() < 0.5 ? -1 : 1) * w * (0.15 + Math.random() * 0.15), -h * 0.05, head[0], head[1], h, 1);
+      }
+      for (const [tree, k] of [[S.chBolt, 1], [S.chSide, 0.45]]) {
+        // 鎚子會動：每一點依高度往現在的鎚頭平移（天上那端不動）
+        const span = tree.end[1] - tree.start[1] || 1;
+        const map = (p) => { const u = clamp01((p[1] - tree.start[1]) / span); return [p[0] + (head[0] - tree.end[0]) * u, p[1] + (head[1] - tree.end[1]) * u]; };
+        for (const br of tree.branches) drawBolt(ctx, br.pts.map(map), h * 0.0035 * br.w, chK * chFlick * k * br.a);
+      }
+    }
+    // 丟出去砸到鏡頭：衝擊波、螢幕裂痕（光的細線）、往外竄的閃電
+    if (impK > 0) {
+      const cx = S.impactXY[0], cy = S.impactXY[1];
+      if (!S.cracks) S.cracks = makeCracks(cx, cy, h);
+      const ring = smooth(imp, 0, 600);
+      drawBolt(ctx, circlePts(cx, cy, h * (0.1 + 0.9 * ring)), h * 0.01, (1 - ring) * 0.9);
+      drawBolt(ctx, circlePts(cx, cy, h * (0.05 + 0.55 * ring)), h * 0.005, (1 - ring) * 0.6);
+      ctx.restore(); ctx.save();
+      // 裂痕：白色細線＋淡藍光，慢慢淡掉
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const c of S.cracks) {
+        for (const [lw, col, al] of [[h * 0.006, '150,190,255', 0.18], [h * 0.0018, '255,255,255', 0.85]]) {
+          ctx.strokeStyle = `rgba(${col},${al * impK})`; ctx.lineWidth = lw * c.w;
+          ctx.beginPath(); ctx.moveTo(c.pts[0][0], c.pts[0][1]); for (const q of c.pts) ctx.lineTo(q[0], q[1]); ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      if (imp < 500) {
+        const seed = Math.floor(now / 60);
+        if (S.impSeed !== seed) { S.impSeed = seed; S.impBolts = Array.from({ length: 7 }, () => { const a = Math.random() * TAU, L = h * (0.3 + Math.random() * 0.4); return boltPath(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L, 0.3, 5); }); }
+        for (const b of S.impBolts) drawBolt(ctx, b, h * 0.004, 1 - smooth(imp, 0, 500));
+      }
+    } else S.cracks = null;
     // 雷擊：天上劈到鎚頭、再從鎚頭分岔劈到地上
     if (st) {
-      const gen = sk < 110 ? 0 : sk < 240 ? 1 : 2;
+      // 大雷擊（集雷後）：三道主幹從天上匯到鎚頭、更粗、更多分岔、往下五道劈滿整個畫面、閃五次
+      const marks = BIG ? [90, 200, 330, 520] : [110, 240];
+      const gen = marks.filter((m) => sk >= m).length;
       if (st.gen !== gen) {
         st.gen = gen;
-        st.main = boltTree(st.sky[0] + (Math.random() - 0.5) * w * 0.05, st.sky[1], head[0], head[1], h, 4);
-        st.ground = Array.from({ length: 3 }, (_, i) => boltTree(head[0], head[1], head[0] + (i - 1) * w * (0.15 + Math.random() * 0.15) + (Math.random() - 0.5) * w * 0.08, h * 1.02, h, 2));
+        const skies = BIG ? [st.sky[0], head[0] - w * (0.25 + Math.random() * 0.15), head[0] + w * (0.25 + Math.random() * 0.15)] : [st.sky[0]];
+        st.mains = skies.map((x, i) => boltTree(x + (Math.random() - 0.5) * w * 0.05, st.sky[1], head[0], head[1], h, BIG ? (i ? 3 : 6) : 4));
+        const n = BIG ? 5 : 3;
+        st.ground = Array.from({ length: n }, (_, i) => boltTree(head[0], head[1], head[0] + (i - (n - 1) / 2) * w * (BIG ? 0.2 : 0.15 + Math.random() * 0.15) + (Math.random() - 0.5) * w * 0.08, h * 1.02, h, BIG ? 3 : 2));
       }
-      // 主幹跟著鎚頭（鎚子會動）：整棵樹的終點平移到現在的鎚頭
+      // 主幹跟著鎚頭（鎚子會動）：每一點依高度往現在的鎚頭平移（天上那端不動）
       const fade = Math.max(pulse, strikeK * 0.35);
-      const lw = h * 0.0045;
-      const shiftMain = (p, k) => [p[0] + (head[0] - st.main.end[0]) * k, p[1] + (head[1] - st.main.end[1]) * k];
-      for (const br of st.main.branches) drawBolt(ctx, br.pts.map((p) => shiftMain(p, p[1] / Math.max(1, st.main.end[1]))), lw * br.w, fade * br.a);
+      const lw = h * (BIG ? 0.0075 : 0.0045);
+      st.mains.forEach((tree, i) => {
+        const span = tree.end[1] - tree.start[1] || 1;
+        const map = (p) => { const u = clamp01((p[1] - tree.start[1]) / span); return [p[0] + (head[0] - tree.end[0]) * u, p[1] + (head[1] - tree.end[1]) * u]; };
+        for (const br of tree.branches) drawBolt(ctx, br.pts.map(map), lw * br.w * (i ? 0.6 : 1), fade * br.a * (i ? 0.8 : 1));
+      });
       const groundK = Math.max(pulse * 0.85, strikeK * 0.25) * smooth(sk, 20, 60);
       for (const tr of st.ground) for (const br of tr.branches) drawBolt(ctx, br.pts.map((p) => [p[0] + head[0] - tr.start[0], p[1] + head[1] - tr.start[1]]), lw * 0.8 * br.w, groundK * br.a);
+      // 大雷擊：整片天空亮一下（雲裡的閃光）
+      if (BIG && pulse > 0.05) {
+        const g = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+        g.addColorStop(0, `rgba(170,200,255,${0.35 * pulse})`); g.addColorStop(1, 'rgba(80,120,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * 0.6);
+      }
       // 打到鎚頭的爆光
-      const g = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], headR * 3.2);
+      const g = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], headR * (3.2 + 1.5 * BIG));
       g.addColorStop(0, `rgba(255,255,255,${0.7 * pulse})`);
       g.addColorStop(0.25, `rgba(160,200,255,${0.4 * Math.max(pulse, strikeK * 0.3)})`);
       g.addColorStop(1, 'rgba(60,100,255,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * 3.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * (3.2 + 1.5 * BIG), 0, TAU); ctx.fill();
     }
     // 火花（握到、雷擊時從鎚頭噴出、往下掉）
     S.sparks ||= [];
-    if ((burst > 0.7 || pulse > 0.6) && S.sparks.length < 160) {
+    if ((burst > 0.7 || pulse > 0.6 || impFlash > 0.5) && S.sparks.length < 160) {
       for (let i = 0; i < 10; i++) {
         const a = Math.random() * TAU, sp = h * (0.3 + Math.random() * 0.9);
         S.sparks.push({ x: head[0], y: head[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - h * 0.2, born: now, life: 300 + Math.random() * 500 });
@@ -430,10 +536,10 @@ export default {
     ctx.restore();
 
     // ---- 5. 閃白＋震動 ----
-    const flash = Math.max(pulse * 0.45, burst > 0.85 ? (burst - 0.85) * 2 : 0) * alpha;
+    const flash = Math.max(pulse * (0.45 + 0.2 * BIG), impFlash * 0.75, burst > 0.85 ? (burst - 0.85) * 2 : 0) * alpha;
     if (flash > 0.01) { ctx.fillStyle = `rgba(215,228,255,${flash})`; ctx.fillRect(0, 0, w, h); }
     if (S.shakeAt != null) {
-      const k = 1 - clamp01((now - S.shakeAt) / (S.shakeAmp > 0.02 ? 450 : 250));
+      const k = 1 - clamp01((now - S.shakeAt) / (S.shakeAmp > 0.04 ? 700 : S.shakeAmp > 0.02 ? 450 : 250));
       if (k > 0) shake(ctx, w, h, S, h * S.shakeAmp * k * k);
     }
   },
@@ -460,7 +566,8 @@ function track(S, pts, now) {
 // 手的座標系、握點、看不見的手（膠囊）
 function handPose(S, w, h, now, dt, o) {
   const tr = S.tr, age = now - tr.seen;
-  const ahead = (Math.min(age + (o.leadMs ?? 70), 150) / 1000) * smooth(tr.spd, 0.1, 0.45);
+  // 0.15.1 使用者：往下揮時鎚子跟不上 → 手快的時候往前預測多一點（最多 0.22 秒）、平滑少一點
+  const ahead = (Math.min(age + (o.leadMs ?? 110), 220) / 1000) * smooth(tr.spd, 0.1, 0.45);
   const P = (i) => [(tr.tgt[i * 3] + tr.vel[i * 3] * ahead) * w, (tr.tgt[i * 3 + 1] + tr.vel[i * 3 + 1] * ahead) * h, (tr.tgt[i * 3 + 2] + tr.vel[i * 3 + 2] * ahead) * w];
   const pts = Array.from({ length: 21 }, (_, i) => P(i));
   const palm = Math.hypot(...sub(pts[9], pts[0])) || h * 0.1;
@@ -476,7 +583,7 @@ function handPose(S, w, h, now, dt, o) {
   const gripT = S.fist ? lerp3(mcp, pip, 0.5) : lerp3(mcp, pts[0], 0.3);
   const qT = qFromCols(F, N, U);
   // 位置、角度、大小再平滑一點（手的關鍵點每格都會小抖）
-  const k = 1 - Math.exp(-dt / 0.035);
+  const k = 1 - Math.exp(-dt / (0.035 - 0.027 * smooth(tr.spd, 0.3, 1.5)));
   S.grip = S.grip ? lerp3(S.grip, gripT, k) : gripT;
   S.q = S.q ? qSlerp(S.q, qT, k) : qT;
   S.palm = S.palm ? S.palm + (palm - S.palm) * k : palm;
@@ -485,8 +592,66 @@ function handPose(S, w, h, now, dt, o) {
     const r = S.palm * (a === 0 || b - a === 4 ? 0.2 : a <= 4 && b <= 4 ? 0.13 : 0.11);
     occ.push(...pts[a], r, ...pts[b], r);
   }
-  return { grip: S.grip, q: S.q, s: Math.min(S.palm * (o.size ?? 2.6), h * (o.maxLen ?? 0.62)) / LEN, fist: S.fist, occ, palm: S.palm };
+  return { grip: S.grip, q: S.q, s: Math.min(S.palm * (o.size ?? 3.8), h * (o.maxLen ?? 0.85)) / LEN, fist: S.fist, occ, palm: S.palm };
 }
+
+// 甩鎚：柄尾在手上，鎚子在傾斜的水平面上繞圈（遠的那半圈在上面，看起來是一個橢圓）
+function spinPose(hand, ang, s) {
+  const Z = norm([Math.cos(ang), -0.32 * Math.sin(ang), Math.sin(ang)]);
+  let X = sub([0, -1, 0], mul(Z, -Z[1])); X = norm(X);
+  const Y = cross(Z, X);
+  return { pos: add(hand, mul(Z, (ZGRIP - ZMIN + 0.4) * s)), q: qFromCols(X, Y, Z), s };
+}
+// 丟出去：0～out 飛向鏡頭（越來越大、翻轉，最後鎚面正對鏡頭）→ 砸到 → 彈開 → 飛回手上（回傳 null＝回到手上了）
+const FACE_Q = qFromCols([0, 0, -1], [0, 1, 0], [1, 0, 0]); // 鎚頭的打擊面朝鏡頭、握柄往右
+function throwPose(S, T, now, w, h, hand, assets) {
+  const total = 1500, out = 380, back = 620; // 時間（毫秒）
+  const k = now - T.t0;
+  if (k >= total) return null;
+  const s1 = (h * 0.62) / 2.7; // 砸到時鎚面大約 0.6 個畫面高
+  const hit = { pos: sub([w * 0.5, h * 0.48, -h * 2], mul([1, 0, 0], (HEAD_C[2] - ZGRIP) * s1)), q: FACE_Q, s: s1 };
+  if (k < out) {
+    const e = Math.pow(k / out, 1.7);
+    const tumble = qAxis([0, 0, 1], (1 - smooth(k / out, 0.4, 1)) * TAU * 1.5 * T.power);
+    return { pos: lerp3(T.from.pos, hit.pos, e), q: qMul(qSlerp(T.from.q, hit.q, smooth(k / out, 0, 1)), tumble), s: T.from.s + (s1 - T.from.s) * e };
+  }
+  if (!T.hit) {
+    T.hit = true;
+    S.impactAt = now; S.impactXY = [w * 0.5, h * 0.48]; S.cracks = null;
+    S.shakeAt = now; S.shakeAmp = 0.05;
+    assets.sfx?.('soundThrow', 'thunderStrike');
+  }
+  if (k < back) { // 彈開：往後退、變小一點
+    const e = smooth(k, out, back);
+    return { pos: add(hit.pos, [0, -h * 0.05 * e, h * 0.5 * e]), q: qSlerp(hit.q, qMul(hit.q, qAxis([0, 1, 0], 0.6)), e), s: s1 * (1 - 0.35 * e) };
+  }
+  const st = { pos: add(hit.pos, [0, -h * 0.05, h * 0.5]), q: qMul(hit.q, qAxis([0, 1, 0], 0.6)), s: s1 * 0.65 };
+  const e = smooth(k, back, total);
+  // 飛回來：走一條往上拱的弧線，一邊翻轉，最後轉成握的角度
+  const pos = lerp3(st.pos, hand.pos, e);
+  pos[1] -= Math.sin(e * Math.PI) * h * 0.15;
+  const spin = qAxis([0, 0, 1], (1 - e) * TAU);
+  return { pos, q: qSlerp(qMul(st.q, spin), hand.q, smooth(e, 0.5, 1)), s: st.s + (hand.s - st.s) * e };
+}
+// 螢幕裂痕：從撞擊點往外放射的折線＋兩圈斷斷續續的環
+function makeCracks(cx, cy, h) {
+  const out = [];
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + (Math.random() - 0.5) * 0.4, L = h * (0.25 + Math.random() * 0.45);
+    out.push({ pts: boltPath(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L, 0.12, 4), w: 1.2 });
+  }
+  for (const R of [h * 0.09, h * 0.2]) {
+    for (let i = 0; i < 9; i++) {
+      if (Math.random() < 0.3) continue;
+      const a0 = (i / 9) * TAU, a1 = a0 + TAU / 9 * (0.6 + Math.random() * 0.35);
+      const pts = []; for (let j = 0; j <= 4; j++) { const a = a0 + (a1 - a0) * j / 4, r = R * (0.9 + Math.random() * 0.2); pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+      out.push({ pts, w: 0.8 });
+    }
+  }
+  return out;
+}
+function circlePts(cx, cy, r) { const p = []; for (let i = 0; i <= 48; i++) { const a = (i / 48) * TAU; p.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } return p; }
 
 // ---- 閃電形狀 ----
 // 中點位移：每一層把每段從中間往旁邊推一點，越細的層推越少

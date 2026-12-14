@@ -359,6 +359,25 @@ export const builtinSounds = {
     }
     return buf;
   },
+  // 集雷：電流越來越強的「滋滋滋——」（帶通噪聲＋一下一下的爆裂＋低頻嗡），1.6 秒
+  thunderCharge(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 1.6);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let y1 = 0, y2 = 0, crack = 0, ph = 0, hp = 0, prev = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, k = t / 1.6, n = Math.random() * 2 - 1;
+      const f = 900 + 1800 * k, w = (2 * Math.PI * f) / sr, q = 0.95;
+      const y = n * (1 - q) * 2 + 2 * q * Math.cos(w) * y1 - q * q * y2; y2 = y1; y1 = y;
+      hp = 0.8 * (hp + n - prev); prev = n;
+      if (Math.random() < 0.002 + 0.006 * k) crack = 1;
+      crack *= 0.992;
+      ph += (2 * Math.PI * (60 + 30 * k)) / sr;
+      const env = Math.min(1, t / 0.08) * (k > 0.85 ? (1 - k) / 0.15 : 1);
+      d[i] = Math.tanh((y * 3 * (0.3 + 0.7 * k) + hp * crack * 0.9 + Math.sin(ph) * Math.sign(Math.sin(ph * 0.5)) * 0.25) * env * 1.4) * 0.8;
+    }
+    return buf;
+  },
   // 雷擊：「啪喀——轟隆隆」：極短的爆裂（白噪聲）＋劈啪聲＋低頻滾動的雷聲，2.6 秒
   thunderStrike(ctx) {
     const sr = ctx.sampleRate, len = Math.floor(sr * 2.6);

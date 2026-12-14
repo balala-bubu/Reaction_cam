@@ -1,9 +1,10 @@
-// 反應：正面張開手掌停 2 秒 → 雷神之鎚從畫面外飛過來、握到手上；握著時用力往下揮 → 雷擊；握拳後張開手（或手離開畫面）→ 鎚子掉下去。
+// 反應：正面張開手掌停 2 秒 → 雷神之鎚從畫面外飛過來、握到手上；握著時用力往下揮 → 雷擊；
+// 舉過頭停 2 秒 → 集雷，再往下揮 → 大雷擊；頭頂畫圈 → 甩鎚，甩著張手 → 飛向鏡頭砸一下再飛回來；握拳後張開手（或手離開畫面）→ 鎚子掉下去。
 // 持續型效果（effects/mjolnir.js，3D 模型），觸發器 detectors/summon-hammer.js（2 秒的等待在觸發器裡算）。
 export default {
   id: 'mjolnir',
-  asset: '雷神之鎚', // 素材資料夾：雷神之鎚.mp3（飛過來）、雷神之鎚握住.mp3、雷神之鎚雷擊.mp3
-  name: '正面張開手掌停 2 秒 → 雷神之鎚飛過來（往下揮＝雷擊）',
+  asset: '雷神之鎚', // 素材資料夾：雷神之鎚.mp3（飛過來、甩鎚）、雷神之鎚握住.mp3、雷神之鎚雷擊.mp3、雷神之鎚集雷.mp3、雷神之鎚丟出.mp3
+  name: '正面張開手掌停 2 秒 → 雷神之鎚飛過來（往下揮＝雷擊、舉高集雷、頭頂畫圈甩鎚）',
   teach: false,
   priority: 2,
   trigger: {
@@ -14,7 +15,7 @@ export default {
   },
   effect: {
     type: 'mjolnir',
-    params: { size: 2.6, maxLen: 0.62, flyMs: 700, strikeMs: 1500, dropMs: 1000, graceMs: 400 },
+    params: { size: 3.8, maxLen: 0.85, flyMs: 700, strikeMs: 1500, dropMs: 1000, graceMs: 700 },
     sound: 'sound',
     fallbackSound: 'hammerWhoosh',
   },
@@ -25,5 +26,7 @@ export default {
     { key: 'sound', label: '鎚子飛過來的音效（可不上傳，會用內建的風切聲）', type: 'audio', default: null },
     { key: 'soundCatch', label: '握住鎚子的音效（可不上傳，會用內建的「咚＋電流」）', type: 'audio', default: null, assetName: '雷神之鎚握住' },
     { key: 'soundStrike', label: '雷擊的音效（可不上傳，會用內建的雷聲）', type: 'audio', default: null, assetName: '雷神之鎚雷擊' },
+    { key: 'soundCharge', label: '舉高集雷的音效（可不上傳，會用內建的電流聲）', type: 'audio', default: null, assetName: '雷神之鎚集雷' },
+    { key: 'soundThrow', label: '丟出去砸到鏡頭的音效（可不上傳，會用內建的雷聲）', type: 'audio', default: null, assetName: '雷神之鎚丟出' },
   ],
 };

@@ -63,13 +63,35 @@ for (let k = 0; k < 30; k++) { t += 70; r = d.update(fr([hand(0.8, 0.4 + k * 0.0
 check('慢慢往下不算', !any, any);
 // 3. 握拳後張開停 0.5 秒 → 放開
 let pushed = false;
-for (let k = 0; k < 10; k++) { t += 70; r = d.update(fr([hand(0.8, 0.7)]), t); pushed ||= r.info.push; }
+for (let k = 0; k < 14; k++) { t += 70; r = d.update(fr([hand(0.8, 0.7)]), t); pushed ||= r.info.push; }
 check('握拳後張開＝放開', pushed, pushed);
 // 4. 手不見 → 分數掉下去
 d = summonHammer.create(); t = 0;
 for (; t <= 2100; t += 70) d.update(fr([hand(0.8, 0.6)]), t);
-for (let k = 0; k < 12; k++) { t += 70; r = d.update(fr([]), t); }
+for (let k = 0; k < 25; k++) { t += 70; r = d.update(fr([]), t); }
 check('手不見＝結束', r.score === 0, r.score);
+
+// 5. 0.15.1 往下揮時手糊掉（看起來張開）不會放開
+const held = () => { const d = summonHammer.create(); let t = 0; for (; t <= 2100; t += 70) d.update(fr([hand(0.8, 0.5)]), t); for (let k = 0; k < 4; k++) { t += 70; d.update(fr([hand(0.8, 0.5, false)]), t); } return [d, t]; };
+[d, t] = held(); pushed = false;
+for (const y of [0.55, 0.7, 0.85, 0.95, 0.95]) { t += 70; r = d.update(fr([hand(0.8, y, true)]), t); pushed ||= r.info.push; }
+for (let k = 0; k < 6; k++) { t += 70; r = d.update(fr([]), t); }
+check('揮動中手糊掉不放開', !pushed && r.score === 1, `${pushed} ${r.score}`);
+// 6. 集雷：舉過頭停 2 秒 → charged；往下揮＝大雷擊
+[d, t] = held();
+for (let k = 0; k < 32; k++) { t += 70; r = d.update(fr([hand(0.8, 0.25, false)]), t); }
+check('舉過頭 2 秒＝集雷', r.info.charged === true, r.info.charged);
+for (const y of [0.35, 0.5, 0.65]) { t += 70; r = d.update(fr([hand(0.8, y, false)]), t); }
+check('集雷後往下揮＝大雷擊', r.info.strike?.big === true, JSON.stringify(r.info.strike));
+// 7. 甩鎚：頭頂畫圈 → spinning；張手 → throw
+[d, t] = held(); let spun = false;
+for (let k = 0; k < 24; k++) { t += 50; const an = k * 0.55; r = d.update(fr([hand(0.75 + Math.cos(an) * 0.05, 0.25 + Math.sin(an) * 0.05, false)]), t); spun ||= r.info.spinning; }
+check('頭頂畫圈＝甩鎚', spun && !r.info.strike, `${spun} ${JSON.stringify(r.info.strike)}`);
+let thrown = null;
+for (let k = 0; k < 5; k++) { t += 50; r = d.update(fr([hand(0.75, 0.25, true)]), t); thrown ||= r.info.throw; }
+check('甩著張手＝丟出去', thrown?.id === 1 && r.score === 1, JSON.stringify(thrown));
+for (let k = 0; k < 20; k++) { t += 70; r = d.update(fr([hand(0.75, 0.25, true)]), t); }
+check('丟出去後還握著（會飛回來）', r.score === 1 && !r.info.push, r.score);
 
 if (fail) { console.log(`\n${fail} 項失敗`); process.exit(1); }
 console.log('\n全部通過');

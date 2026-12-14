@@ -195,3 +195,9 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 閃電照死亡球路線（lighter 四層描線、畫面變暗偏藍、鎚頭當光源、閃白、震動）；雷擊＝天上主幹劈到鎚頭（終點跟著鎚頭）＋往下三道分岔劈到地上，0／110／240ms 三次閃光。新內建音 hammerWhoosh／thunderCatch／thunderStrike。
 - 逐格預覽 `test/mjolnir_offline.html`（window.shot(背景圖, 手部關鍵點, {fist, tEnd, strikeAt, drop})；**先 draw 一次再等 400ms 讓貼圖載入**，不然整支鎚子不見）。使用者照片裡手掌側對鏡頭、手指平伸的 2 張手部模型抓不到 → 使用者決定用「正面張開」。**待使用者實測**：伸手時抓不抓得到、往下揮靈敏度、真實握拳時遮擋邊緣。
 - 試鏡頁控制列加「亮度」拉桿（`previewBrightness`，預設 1.15，CSS filter 只改試鏡頁顯示，Meet 畫面不變）。
+
+## 0.16.0：雷神之鎚加強（使用者實測 0.15.0 後）
+- 使用者：(1) 鎚子太小像玩具 → size 3.8 掌、maxLen 0.85h。(2) 往下揮時鎚子跟不上、還會觸發掉落 → 效果追手：手快時往前預測最多 0.22 秒（leadMs 110）、平滑時間常數 35→8ms；觸發器：手不見 lostMs 600→1500、引擎 graceMs 700；放開改成「握拳過＋張開停 700ms＋這段時間手幾乎沒動」（揮動中手糊掉會被看成張開）。
+- 集雷：握著舉過頭頂（手掌中心比額頭高 0.2 臉長）停 chargeHold 2 秒 → info.charged → 天上閃電一直劈在鎚頭（每 70ms 換形狀、閃爍）、畫面變暗；這時往下揮＝strike.big：三道主幹匯到鎚頭、更粗、往下五道、閃五次、整片天空亮、strikeMs×1.6、震 0.055。新內建音 thunderCharge（soundCharge）。
+- 甩鎚：手在頭頂附近 1 秒內繞 ≥0.9 圈（spinOf：對最近 1 秒手掌中心的平均點算角度累積，半徑 ≥0.15 掌）→ info.spinning（甩著不算雷擊、不算放開）；效果 spinPose＝柄尾在手上、在傾斜 0.32 的水平面繞圈，越甩越快（7→27 rad/s，3.5 秒），鎚頭走過的弧留光帶（**用 butt 端點一段段畫，圓端點會疊成一顆顆珠子**）。甩著張手 150ms → info.throw → throwPose：380ms 飛向鏡頭變大、鎚面正對鏡頭砸到畫面中央（白閃、兩圈衝擊波、螢幕裂痕細光線、往外竄的閃電、震 0.05、soundThrow 內建 thunderStrike）→ 彈開 → 1500ms 飛回手上（握住的電光＋thunderCatch）。丟出去 2.6 秒內觸發器不算放開。
+- 測試 `node test/summon-hammer.test.mjs` 加了：揮動中手糊掉不放開、集雷＋大雷擊、畫圈甩鎚、甩著張手丟出去後還握著。逐格預覽 shot() 多了 big／chargeAt／spinFrom／throwAt。**待使用者實測**：畫圈的靈敏度（真人轉手腕的半徑）、舉高集雷時手部模型抓不抓得到。

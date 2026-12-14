@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf-8><canvas id=c width=1280 height=720></canvas>
 <script type=module>
-// 雷神之鎚逐格預覽：window.shot(背景圖網址, 手部關鍵點(63), {fist, tEnd, strikeAt, drop})
+// 雷神之鎚逐格預覽：window.shot(背景圖網址, 手部關鍵點(63), {fist, tEnd, strikeAt, big, chargeAt, spinFrom, throwAt, drop})
 import fx from '../src/effects/mjolnir.js';
 const c = document.getElementById('c'), ctx = c.getContext('2d'), W = 1280, H = 720;
 const load = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = u; });
@@ -15,9 +15,9 @@ function fistOf(p) {
   set(4, lerp(P(6), P(10), 0.3)); set(3, lerp(P(2), P(6), 0.5));
   return q;
 }
-window.shot = async (bgUrl, pts, { fist = false, tEnd = 1000, strikeAt = null, drop = null } = {}) => {
+window.shot = async (bgUrl, pts, { fist = false, tEnd = 1000, strikeAt = null, big = false, chargeAt = null, spinFrom = null, throwAt = null, drop = null } = {}) => {
   const bg = await load(bgUrl);
-  const o = { size: 2.6, maxLen: 0.62, flyMs: 700, strikeMs: 1500, dropMs: 1000 };
+  const o = { size: 3.8, maxLen: 0.85, flyMs: 700, strikeMs: 1500, dropMs: 1000 };
   const st = {}; let now = 1000;
   const hp = fist ? fistOf(pts) : Float32Array.from(pts);
   const live = { hands: [{ pts: hp }], ball: { x: 0.5, y: 0.5, r: 0.1 }, aspect: W / H };
@@ -28,7 +28,10 @@ window.shot = async (bgUrl, pts, { fist = false, tEnd = 1000, strikeAt = null, d
   for (let t = 0; t <= total; t += 33) {
     now += 33;
     if (Math.round(t / 33) % 2 === 0) live.hands = [{ pts: hp.map((v) => v + (Math.random() - 0.5) * 0.002) }]; // 偵測約 15 次／秒，帶一點雜訊
-    if (strikeAt != null && t >= strikeAt) live.strike = { id: 1 };
+    if (strikeAt != null && t >= strikeAt) { live.strike = { id: 1, big }; live.charged = false; }
+    else if (chargeAt != null && t >= chargeAt) live.charged = true;
+    live.spinning = spinFrom != null && t >= spinFrom && (throwAt == null || t < throwAt);
+    if (throwAt != null && t >= throwAt) live.throw = { id: 1 };
     ctx.drawImage(bg, 0, 0, W, H);
     fx.draw(ctx, W, H, t, o, { state: st, phase: 'charge', live, now, sfx });
   }

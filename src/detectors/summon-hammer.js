@@ -1,12 +1,16 @@
-// 觸發器：召喚雷神之鎚——手臂伸出去、手掌張開，停住 hold 毫秒（預設 2 秒）＝鎚子飛過來；之後鎚子一直握在這隻手上。
+// 觸發器：召喚雷神之鎚——手臂伸出去、手掌正面張開，停住 hold 毫秒（預設 2 秒）＝鎚子飛過來；之後鎚子一直握在這隻手上。
 // 配合持續型效果 mjolnir（continuous）：
 //   - 等待中：分數＝0.5 × 進度（一定低於門檻，面板看得到在累積），進度滿了才變 1 → 引擎開始 charge＝鎚子飛過來、握在手上。
 //     維持時間在觸發器裡自己算（引擎的全域維持時間使用者調得很短，不能拿來等 2 秒）。
-//   - 握著：用位置追同一隻手（不看左右標籤），分數一直 1；手不見超過 lostMs → 0（引擎 grace 後 cancel＝鎚子掉下去）。
-//   - 放開：握著之後看過握拳，再把手張開停住 releaseMs → info.push（引擎 _release → fire＝鎚子掉下去）。
-//   - 雷擊：握著時同一隻手 0.35 秒內往下 ≥ swing 個手掌長（往下 > 左右 1.2 倍）→ info.strike＝{id, dx, dy}（效果看 id 有沒有變）。
+//   - 握著：用位置追同一隻手（不看左右標籤），分數一直 1；手不見超過 lostMs（1.5 秒）才 0（引擎 grace 後 cancel＝鎚子掉下去）。
+//     0.15.1 使用者：往下揮的時候鎚子掉下去 → 揮太快手部模型會抓不到手、手糊掉會被看成張開 → 手不見要等更久才算放開；
+//     放開要「握拳過、再張開停住 releaseMs（700）而且手幾乎沒動」才算（揮動中的模糊不會誤放）。
+//   - 雷擊：握著時同一隻手 0.35 秒內往下 ≥ swing 個手掌長（往下 > 左右 1.2 倍）→ info.strike＝{id, big}（效果看 id 有沒有變）。
 //     揮太快手會糊掉抓不到：不見前已經往下 ≥ 0.6 swing 也算。
-// 伸出去的手（使用者照片：手臂打直往旁邊或往鏡頭，手掌或手背朝鏡頭，五指張開）：
+//   - 0.15.1 集雷：握著鎚子舉過頭頂停住 chargeHold（2 秒）→ info.charged＝true（閃電一直劈在鎚子上）；這時往下揮＝大雷擊（strike.big）。
+//   - 0.15.1 甩鎚：手在頭頂附近快速畫圈（1 秒內繞超過 0.9 圈）→ info.spinning＝true（鎚子水平甩起來，越甩越快）；
+//     甩著的時候手張開＝info.throw＝{id}（鎚子飛向鏡頭打一下再飛回來）。甩的時候不算雷擊、不算放開。
+// 伸出去的手（使用者照片：手臂打直，手掌正面朝鏡頭，五指張開）：
 //   四指伸直（指尖離手腕 / 指節離手腕 ≥ 1.2）至少三隻；手離臉 ≥ 0.9 個臉長（排除手放耳朵、摸臉、抱頭）；
 //   兩隻手都張開伸出去（Absolute Cinema、元氣彈）不算。
 // 座標慣例跟其他觸發器一樣：x 乘過 aspect、單位是畫面高度。info.ball＝手掌中心，info.hands＝追到的那隻手（效果用來握鎚子）。
@@ -24,22 +28,43 @@ function measure(h, a) {
   return { open, fist, c, palm };
 }
 
+// 1 秒內手繞著自己的中心轉了幾圈（帶正負號）、平均半徑（幾個手掌）
+function spinOf(H, now) {
+  const P = H.filter((p) => now - p.t <= 1000);
+  if (P.length < 6) return { turns: 0, rad: 0 };
+  const m = [0, 0]; for (const p of P) { m[0] += p.c[0] / P.length; m[1] += p.c[1] / P.length; }
+  let sum = 0, rad = 0, prev = null;
+  for (const p of P) {
+    const an = Math.atan2(p.c[1] - m[1], p.c[0] - m[0]);
+    rad += dist(p.c, m) / p.s / P.length;
+    if (prev != null) { let d = an - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; sum += d; }
+    prev = an;
+  }
+  return { turns: sum / (2 * Math.PI), rad };
+}
+
 export default {
   name: 'summonHammer',
   needs: 'hands',
-  fastHands: true, // 往下揮很快，手部模型每次都跑
-  description: '召喚雷神之鎚：手臂伸出去、手掌張開停住 hold 毫秒＝鎚子飛過來握在手上；握著時用力往下揮＝雷擊（info.strike）；握拳後再張開手＝放開（info.push）',
+  fastHands: true, // 往下揮、甩鎚很快，手部模型每次都跑
+  description: '召喚雷神之鎚：手臂伸出去、手掌正面張開停住 hold 毫秒＝鎚子飛過來握在手上；往下揮＝雷擊（info.strike）；舉過頭停 2 秒＝集雷（info.charged），再往下揮＝大雷擊；頭頂畫圈＝甩鎚（info.spinning），甩著張手＝丟出去打鏡頭再飛回來（info.throw）；握拳後張開停住＝放開（info.push）',
   params: {
     hold: '手掌張開要停多久才召喚（毫秒），預設 2000',
     swing: '雷擊：0.35 秒內往下揮多遠（幾個手掌長），預設 1.3',
     gap: '兩次雷擊之間至少隔多久（毫秒），預設 900',
-    lostMs: '握著時手不見多久就算放掉（毫秒），預設 600',
-    releaseMs: '握拳之後張開手停多久算放開（毫秒），預設 450',
+    lostMs: '握著時手不見多久就算放掉（毫秒），預設 1500',
+    releaseMs: '握拳之後張開手停多久算放開（毫秒），預設 700',
+    chargeHold: '舉過頭頂停多久開始集雷（毫秒），預設 2000',
   },
   create(params = {}) {
-    let held = false, since = null, lastOk = -1e9, track = null, seen = -1e9, hist = [], sawFist = false, openSince = null;
-    let strikeId = 0, strikeAt = -1e9, strike = null, pushAt = -1e9, prog = 0;
-    const reset = () => { held = false; since = null; lastOk = -1e9; track = null; seen = -1e9; hist = []; sawFist = false; openSince = null; strike = null; pushAt = -1e9; prog = 0; };
+    let held, since, lastOk, track, seen, hist, sawFist, openSince, strikeId = 0, strikeAt, strike, pushAt, prog;
+    let face, faceL, raiseSince, charged, spinUntil, spinOpen, throwId = 0, thr, throwAt;
+    const reset = () => {
+      held = false; since = null; lastOk = -1e9; track = null; seen = -1e9; hist = []; sawFist = false; openSince = null;
+      strikeAt = -1e9; strike = null; pushAt = -1e9; prog = 0; face = null; faceL = 0;
+      raiseSince = null; charged = false; spinUntil = -1e9; spinOpen = null; thr = null; throwAt = -1e9;
+    };
+    reset();
     return {
       reset,
       update(frame, now = performance.now(), cfg = {}) {
@@ -47,15 +72,19 @@ export default {
         const hs = frame.hands || [];
         const holdMs = cfg.hold ?? params.hold ?? 2000;
         const swing = cfg.swing ?? params.swing ?? 1.3;
-        const lostMs = params.lostMs ?? 600;
+        const gap = params.gap ?? 900;
+        const lostMs = params.lostMs ?? 1500;
         const ms = hs.map((h) => ({ h, ...measure(h, a) }));
+        // 臉（額頭 10、下巴 152）：沒看到臉時沿用上次的
+        if (frame.face?.pts) {
+          const f = pt(frame.face.pts, 10, a), c = pt(frame.face.pts, 152, a);
+          face = { top: f, c: [(f[0] + c[0]) / 2, (f[1] + c[1]) / 2] }; faceL = dist(f, c);
+        }
         let text;
 
         if (!held) {
-          let face = null, faceL = 0;
-          if (frame.face?.pts) { const f = pt(frame.face.pts, 10, a), c = pt(frame.face.pts, 152, a); face = [(f[0] + c[0]) / 2, (f[1] + c[1]) / 2]; faceL = dist(f, c); }
           const cand = ms.map((m) => {
-            const away = face && faceL > 0 ? ramp(dist(m.c, face) / faceL, 0.75, 1.0) : 1;
+            const away = face && faceL > 0 ? ramp(dist(m.c, face.c) / faceL, 0.75, 1.0) : 1;
             return { ...m, q: Math.min(m.open, away) };
           });
           const ok = cand.filter((m) => m.q >= 0.6);
@@ -68,6 +97,7 @@ export default {
           prog = since != null ? Math.min(1, (now - since) / holdMs) : 0;
           if (prog >= 1 && track) {
             held = true; seen = now; hist = [{ t: now, c: track.c, s: track.palm }]; sawFist = false; openSince = null; strike = null;
+            raiseSince = null; charged = false; spinUntil = -1e9; spinOpen = null; thr = null;
           }
           text = `⚡ 伸手張開 ${(best?.q ?? 0).toFixed(2)} · 召喚 ${Math.round(prog * 100)}%${ok.length > 1 ? '（兩隻手都伸出來了）' : ''}${hs.length ? '' : '（沒看到手）'}`;
           if (!held) {
@@ -80,40 +110,59 @@ export default {
         let cur = null;
         if (track) {
           let bd = Infinity;
-          for (const m of ms) { const d = dist(m.c, track.c); if (d < bd && d < Math.max(0.25, track.palm * 3)) { bd = d; cur = m; } }
+          for (const m of ms) { const d = dist(m.c, track.c); if (d < bd && d < Math.max(0.3, track.palm * 4)) { bd = d; cur = m; } }
         }
+        const thrown = now - throwAt < 2600; // 丟出去、飛回來的途中：不算放開、不算雷擊
         if (cur) {
           track = cur; seen = now;
           hist.push({ t: now, c: cur.c, s: cur.palm });
-          hist = hist.filter((p) => now - p.t <= 450);
+          hist = hist.filter((p) => now - p.t <= 1100);
           if (cur.fist) sawFist = true;
+          // 甩鎚：手在頭頂附近（比額頭低不超過 0.5 臉長）快速畫圈
+          const high = face && faceL > 0 ? cur.c[1] < face.top[1] + faceL * 0.5 : cur.c[1] < 0.45;
+          const sp = spinOf(hist, now);
+          if (!thrown && high && Math.abs(sp.turns) >= 0.9 && sp.rad >= 0.15) spinUntil = now + 700;
+          const spinning = now < spinUntil;
+          // 甩著的時候手張開＝丟出去
+          if (spinning && cur.open >= 0.6 && !cur.fist) {
+            spinOpen ??= now;
+            if (now - spinOpen >= 150) { thr = { id: ++throwId, t: now }; throwAt = now; spinUntil = -1e9; spinOpen = null; charged = false; hist = []; sawFist = false; }
+          } else spinOpen = null;
+          // 集雷：舉過頭頂（手掌中心比額頭高 0.2 臉長）停住 chargeHold
+          const above = face && faceL > 0 ? cur.c[1] < face.top[1] - faceL * 0.2 : cur.c[1] < 0.22;
+          if (above && !spinning && !thrown) { raiseSince ??= now; if (now - raiseSince >= (params.chargeHold ?? 2000)) charged = true; }
+          else raiseSince = null;
           // 雷擊：0.35 秒內往下揮 ≥ swing 個手掌長
-          if (now - strikeAt > (params.gap ?? 900)) {
+          if (!spinning && !thrown && now - strikeAt > gap) {
             for (const p of hist) {
               if (now - p.t > 350) continue;
               const dy = cur.c[1] - p.c[1], dx = cur.c[0] - p.c[0], s = Math.max(p.s, cur.palm);
-              if (dy >= swing * s && dy > Math.abs(dx) * 1.2) { strikeAt = now; strike = { id: ++strikeId, dx, dy, t: now }; hist = [hist[hist.length - 1]]; break; }
+              if (dy >= swing * s && dy > Math.abs(dx) * 1.2) { strikeAt = now; strike = { id: ++strikeId, big: charged, t: now }; charged = false; raiseSince = null; hist = [hist[hist.length - 1]]; break; }
             }
           }
-          // 放開：看過握拳 → 張開停住 releaseMs
-          if (sawFist && cur.open >= 0.8 && !cur.fist) { openSince ??= now; if (now - openSince >= (params.releaseMs ?? 450)) { pushAt = now; held = false; } }
-          else openSince = null;
-        } else if (track && now - seen < 250 && now - strikeAt > (params.gap ?? 900) && hist.length > 1) {
+          // 放開：握拳過 → 張開停住 releaseMs，而且這段時間手幾乎沒動（揮動中糊掉的手不算）
+          const still = hist.filter((p) => now - p.t <= (params.releaseMs ?? 700)).every((p) => dist(p.c, cur.c) < cur.palm * 0.6);
+          if (sawFist && !spinning && !thrown && cur.open >= 0.8 && !cur.fist) {
+            openSince ??= now;
+            if (now - openSince >= (params.releaseMs ?? 700) && still) { pushAt = now; held = false; }
+          } else openSince = null;
+        } else if (track && now - seen < 300 && now - strikeAt > gap && !thrown && now >= spinUntil && hist.length > 1) {
           // 揮太快抓不到：不見前已經往下 ≥ 0.6 swing
           const last = hist[hist.length - 1];
           for (const p of hist) {
             const dy = last.c[1] - p.c[1], dx = last.c[0] - p.c[0];
-            if (last.t - p.t <= 350 && dy >= swing * 0.6 * last.s && dy > Math.abs(dx) * 1.2) { strikeAt = now; strike = { id: ++strikeId, dx, dy, t: now }; hist = []; break; }
+            if (last.t - p.t <= 350 && dy >= swing * 0.6 * last.s && dy > Math.abs(dx) * 1.2) { strikeAt = now; strike = { id: ++strikeId, big: charged, t: now }; charged = false; hist = []; break; }
           }
         }
         if (held && now - seen > lostMs) held = false;
         const push = now - pushAt < 300;
-        if (!held) { since = null; track = push ? track : null; prog = 0; }
-        text = `⚡ 握著雷神之鎚${cur ? (cur.fist ? '（握拳）' : '（手張開）') : '（沒看到手）'}${now - strikeAt < 600 ? ' · 雷擊！' : ''}${push ? ' · 放開' : ''}`;
+        const spinning = held && now < spinUntil;
+        if (!held) { since = null; track = push ? track : null; prog = 0; charged = false; }
+        text = `⚡ 握著雷神之鎚${cur ? (cur.fist ? '（握拳）' : '（手張開）') : '（沒看到手）'}${charged ? ' · 集雷中' : raiseSince != null ? ' · 舉高' : ''}${spinning ? ' · 甩鎚' : ''}${now - throwAt < 600 ? ' · 丟出去！' : ''}${now - strikeAt < 600 ? ' · 雷擊！' : ''}${push ? ' · 放開' : ''}`;
         const t0 = cur || track;
         return {
           score: held ? 1 : 0,
-          info: { text, push, strike, ball: t0 ? { x: t0.c[0], y: t0.c[1], r: t0.palm } : null, hands: cur ? [cur.h] : [], aspect: a },
+          info: { text, push, strike, charged, spinning, throw: thr, ball: t0 ? { x: t0.c[0], y: t0.c[1], r: t0.palm } : null, hands: cur ? [cur.h] : [], aspect: a },
         };
       },
     };

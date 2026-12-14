@@ -38,7 +38,7 @@
 | customPose | hands | 自訂動作：跟錄好的姿勢模板比對（手形＋手的位置、表情、身體） | `tpl`：錄製時產生的模板 |
 | deathBall | hands | 死亡球：單手食指朝上舉過頭＝集氣；手用力一甩＝往甩的方向丟出去（往鏡頭推＝丟向螢幕）（info.push、info.aim） | `swing`：甩多遠才算丟出去（幾個手掌長，0.35 秒內），預設 1.4；`grow`：往鏡頭丟：0.35 秒內手掌變大幾倍，預設 1.35；`window`：食指放下後多久內甩出去還算（毫秒），預設 800 |
 | spiritBomb | hands | 元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕（只有往下揮才算，info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady） | `swing`：揮多遠才算丟出去（幾個手掌長，0.4 秒內），預設 1.5；`window`：手放下後多久內揮出去還算（毫秒），預設 900 |
-| summonHammer | hands | 召喚雷神之鎚：手臂伸出去、手掌張開停住 hold 毫秒＝鎚子飛過來握在手上；握著時用力往下揮＝雷擊（info.strike）；握拳後再張開手＝放開（info.push） | `hold`：手掌張開要停多久才召喚（毫秒），預設 2000；`swing`：雷擊：0.35 秒內往下揮多遠（幾個手掌長），預設 1.3；`gap`：兩次雷擊之間至少隔多久（毫秒），預設 900；`lostMs`：握著時手不見多久就算放掉（毫秒），預設 600；`releaseMs`：握拳之後張開手停多久算放開（毫秒），預設 450 |
+| summonHammer | hands | 召喚雷神之鎚：手臂伸出去、手掌正面張開停住 hold 毫秒＝鎚子飛過來握在手上；往下揮＝雷擊（info.strike）；舉過頭停 2 秒＝集雷（info.charged），再往下揮＝大雷擊；頭頂畫圈＝甩鎚（info.spinning），甩著張手＝丟出去打鏡頭再飛回來（info.throw）；握拳後張開停住＝放開（info.push） | `hold`：手掌張開要停多久才召喚（毫秒），預設 2000；`swing`：雷擊：0.35 秒內往下揮多遠（幾個手掌長），預設 1.3；`gap`：兩次雷擊之間至少隔多久（毫秒），預設 900；`lostMs`：握著時手不見多久就算放掉（毫秒），預設 1500；`releaseMs`：握拳之後張開手停多久算放開（毫秒），預設 700；`chargeHold`：舉過頭頂停多久開始集雷（毫秒），預設 2000 |
 
 ## 效果 effects/
 
@@ -61,9 +61,9 @@
 | customShow | 自訂動作的呈現方式：popup 彈出、full 全螢幕、fly 從旁邊飛進來、follow 跟著手 | `mode`：popup / full / fly / follow；`durationMs`：長度，預設 2200；`size`：圖片大小（畫面高的幾倍），預設 0.6；`side`：fly 從哪邊來：left / right / bottom；`label`：沒有圖片時顯示的文字 |
 | deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色發光能量球（照亮整個畫面、電弧、電漿流動）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.42；`flyMs`：飛出去要多久（最大的球），預設 600；小球比較快；`boomMs`：爆炸多久，預設 2000；`cancelMs`：取消時散掉要多久，預設 500 |
 | spiritBomb | 元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 8000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.85（直徑比畫面還高）；`flyMs`：飛出去要多久（最大的球），預設 700；小球比較快；`boomMs`：爆炸多久，預設 2200；`cancelMs`：取消時散掉要多久，預設 600 |
-| mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 2.6；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到鎚頭跑出畫面），預設 0.62；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 70 |
+| mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 110；`throwMs`：丟出去到飛回手上要多久（毫秒），預設 1500 |
 
-內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderStrike
+內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike
 
 ## 反應 reactions/
 
@@ -95,4 +95,4 @@
 | shadow-clone | 兩手食指交叉成十字 → 影分身／再結一次收回 | crossSign ＋ poseReady（維持 200ms，冷卻 800ms） | shadowClone | threshold(range)、sound(audio)、soundBack(audio) |
 | death-ball | 食指舉過頭 → 死亡球（越集越大，手一甩丟出去） | deathBall（維持 300ms，冷卻 1500ms） | deathBall | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
 | spirit-bomb | 雙手高舉過頭 → 元氣彈（越集越大，往下揮丟出去） | spiritBomb ＋ poseReady（維持 500ms，冷卻 1500ms） | spiritBomb | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
-| mjolnir | 正面張開手掌停 2 秒 → 雷神之鎚飛過來（往下揮＝雷擊） | summonHammer（維持 0ms，冷卻 1200ms） | mjolnir | threshold(range)、hold(range)、swing(range)、sound(audio)、soundCatch(audio)、soundStrike(audio) |
+| mjolnir | 正面張開手掌停 2 秒 → 雷神之鎚飛過來（往下揮＝雷擊、舉高集雷、頭頂畫圈甩鎚） | summonHammer（維持 0ms，冷卻 1200ms） | mjolnir | threshold(range)、hold(range)、swing(range)、sound(audio)、soundCatch(audio)、soundStrike(audio)、soundCharge(audio)、soundThrow(audio) |
