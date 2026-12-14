@@ -208,3 +208,10 @@ html,body{overflow-x:clip}
 .stage video.mirror + .skeleton{transform:scaleX(-1)}
 .stage:fullscreen .skeleton,.stage.fs .skeleton{object-fit:contain}
 .stage .pop{max-height:calc(100% - 60px);overflow:auto;box-sizing:border-box}
+.motion-lab{width:min(540px,90vw);border:0;border-radius:16px;color:#192335;padding:18px;box-sizing:border-box;font-size:13px}
+.motion-lab::backdrop{background:#0e14252b}
+.motion-lab canvas{width:100%;max-height:42vh;object-fit:contain;background:#101b2a;border-radius:10px;margin-top:8px}
+.motion-lab input[type=range]{width:100%;margin:10px 0}
+.clip-info{white-space:pre-line;font-variant-numeric:tabular-nums}
+.clip-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.motion-lab button:disabled{opacity:.45}

@@ -22,31 +22,35 @@ export function mountSkeleton(video, engine, enabled) {
     const scale = Math.max(1, w / 640);
     ctx.lineWidth = 1.5 * scale;
     ctx.lineJoin = 'round';
-    function plot(points, stride, paths, color) {
-      if (!points) return;
-      ctx.strokeStyle = ctx.fillStyle = color;
-      for (const path of paths) {
-        let previous = null;
-        for (const index of path) {
-          const i = index * stride;
-          const x = points[i] * w, y = points[i + 1] * h;
-          if (!Number.isFinite(x + y) || (stride === 4 && points[i + 3] < 0.5)) {
-            previous = null;
-            continue;
-          }
-          if (previous) {
-            ctx.beginPath(); ctx.moveTo(...previous); ctx.lineTo(x, y); ctx.stroke();
-          }
-          ctx.beginPath(); ctx.arc(x, y, 2 * scale, 0, Math.PI * 2); ctx.fill();
-          previous = [x, y];
-        }
-      }
-    }
-    plot(frame.pose?.pts, 4, body, '#57efff');
-    plot(frame.face?.pts, 3, face, '#ffdb67');
-    for (const hand of frame.hands || []) plot(hand.pts, 3, fingers, '#68ffab');
+    drawJoints(ctx, frame, w, h, scale);
     canvas.hidden = false;
     clearTimeout(expiry);
     expiry = setTimeout(hide, 300);
   });
+}
+
+export function drawJoints(ctx, frame, w, h, scale = 1) {
+  function plot(points, stride, paths, color) {
+    if (!points) return;
+    ctx.strokeStyle = ctx.fillStyle = color;
+    for (const path of paths) {
+      let previous = null;
+      for (const index of path) {
+        const i = index * stride;
+        const x = points[i] * w, y = points[i + 1] * h;
+        if (!Number.isFinite(x + y) || (stride === 4 && points[i + 3] < 0.5)) {
+          previous = null;
+          continue;
+        }
+        if (previous) {
+          ctx.beginPath(); ctx.moveTo(...previous); ctx.lineTo(x, y); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(x, y, 2 * scale, 0, Math.PI * 2); ctx.fill();
+        previous = [x, y];
+      }
+    }
+  }
+  plot(frame.pose?.pts, 4, body, '#57efff');
+  plot(frame.face?.pts, 3, face, '#ffdb67');
+  for (const hand of frame.hands || []) plot(hand.pts, 3, fingers, '#68ffab');
 }
