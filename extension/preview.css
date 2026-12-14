@@ -215,3 +215,8 @@ html,body{overflow-x:clip}
 .clip-info{white-space:pre-line;font-variant-numeric:tabular-nums}
 .clip-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .motion-lab button:disabled{opacity:.45}
+.stage video.mirror ~ .armor-layer{transform:scaleX(-1)}
+.armor-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:10px}
+.armor-bar input{width:86px;vertical-align:middle}
+.armor-bar small{width:100%;text-align:center}
+.armor-bar [hidden]{display:none}

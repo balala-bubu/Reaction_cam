@@ -52,3 +52,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+
+試鏡頁上身裝甲 / models/armor-fit.glb
+Ironman MUA3 and Ironman Visor Up MUA3 by 20062020year
+https://sketchfab.com/3d-models/ironman-mua3-86ac883d926d402e8aeb926bcde7abd8
+https://sketchfab.com/3d-models/ironman-visor-up-mua3-9a382cd3f3bd4b47959430c55f9154ca
+Source metadata: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Changes: separated rigid sections, combined visor, removed lower body and rig, compressed textures.
