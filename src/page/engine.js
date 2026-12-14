@@ -75,7 +75,7 @@ export class Engine {
 
   // 身體姿勢（手肘）：有啟用的反應需要才跑
   needsPose() {
-    if (this.force?.pose) return true;
+    if (this.armorPreview || this.force?.pose) return true;
     return this.states.some((st) => st.needs.has('pose') && this.cfg(st.r.id).enabled !== false);
   }
 

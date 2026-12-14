@@ -1,3 +1,4 @@
+import { mountArmor } from "./armor.js";
 import { motionLab } from './motion-lab.js';
 // 試鏡頁（0.12.0 新版）：在擴充自己的頁面裡跑跟 Meet 一模一樣的流程（同一份 bridge + page 程式碼），
 // 加上新的設定介面：上面畫面、下面類別卡片（動作迷因／動作特效／人物特效／自訂）。
@@ -594,6 +595,7 @@ syncControls();
 
 const showLab = motionLab(engine(), $('v'), () => S);
 mountSkeleton($('v'), engine(), () => S?.previewSkeleton);
+mountArmor($('v'), engine());
 
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {
