@@ -81,5 +81,32 @@ check('十字但兩手離很遠', sign([twoHand(0.3, 0.55, 0, -1), twoHand(0.6, 
   for (let k = 0; k < 4; k++) m = Math.max(m, d2.update({ hands: [twoHand(0.5, 0.55, 0, -1)], pose: P2, aspect: 1 }, k * 67).score);
   check('一隻手＋兩手平行（身體）', m, 'low');
 }
+
+// 0.17.0 雙手比 YA（放煙火）
+import doubleV from '../src/detectors/double-v.js';
+// 直立的手：手腕在下，手指往上；ext＝哪幾根伸直（i 食指 m 中指 r 無名 p 小指），spread＝食指中指各往外偏幾度
+function vHand(cx, cy, ext = 'im', spread = 12, s = 0.08) {
+  const pts = new Float32Array(21 * 3);
+  const set = (i, x, y) => { pts[i * 3] = cx + x * s; pts[i * 3 + 1] = cy + y * s; };
+  set(0, 0, 1);
+  const base = { i: [-0.35, 0, 5], m: [-0.1, 0, 9], r: [0.15, 0, 13], p: [0.38, 0.1, 17] };
+  for (const [f, [bx, by, b]] of Object.entries(base)) {
+    const deg = f === 'i' ? -spread : f === 'm' ? spread : 0, a = deg * Math.PI / 180;
+    const dx = Math.sin(a), dy = -Math.cos(a);
+    set(b, bx, by);
+    if (ext.includes(f)) { for (let k = 1; k <= 3; k++) set(b + k, bx + dx * 0.33 * k, by + dy * 0.33 * k); }
+    else { set(b + 1, bx, by - 0.3); set(b + 2, bx, by - 0.15); set(b + 3, bx, by + 0.15); } // 彎回掌心
+  }
+  set(1, -0.45, 0.8); set(2, -0.6, 0.6); set(3, -0.6, 0.45); set(4, -0.4, 0.35);
+  return { pts, side: 'Right' };
+}
+const dv = (hands) => doubleV.create().update({ hands, aspect: 1 }).score;
+check('雙手比 YA', dv([vHand(0.25, 0.5), vHand(0.75, 0.5)]), 'high');
+check('只有一隻手比 YA', dv([vHand(0.25, 0.5)]), 'low');
+check('兩指併攏（瞬移手勢）', dv([vHand(0.25, 0.5, 'im', 0), vHand(0.75, 0.5, 'im', 0)]), 'low');
+check('手張開（五指）', dv([vHand(0.25, 0.5, 'imrp'), vHand(0.75, 0.5, 'imrp')]), 'low');
+check('食指朝上（只有一指）', dv([vHand(0.25, 0.5, 'i'), vHand(0.75, 0.5, 'i')]), 'low');
+check('兩手疊在一起', dv([vHand(0.5, 0.5), vHand(0.52, 0.5)]), 'low');
+
 console.log(fail ? `\n${fail} 個失敗` : '\n全部通過');
 process.exit(fail ? 1 : 0);

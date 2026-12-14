@@ -202,3 +202,11 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 集雷：握著舉過頭頂（手掌中心比額頭高 0.2 臉長）停 chargeHold 2 秒 → info.charged → 天上閃電一直劈在鎚頭（每 70ms 換形狀、閃爍）、畫面變暗；這時往下揮＝strike.big：三道主幹匯到鎚頭、更粗、往下五道、閃五次、整片天空亮、strikeMs×1.6、震 0.055。新內建音 thunderCharge（soundCharge）。
 - 甩鎚：手在頭頂附近 1 秒內繞 ≥0.9 圈（spinOf：對最近 1 秒手掌中心的平均點算角度累積，半徑 ≥0.15 掌）→ info.spinning（甩著不算雷擊、不算放開）；效果 spinPose＝柄尾在手上、在傾斜 0.32 的水平面繞圈，越甩越快（7→27 rad/s，3.5 秒），鎚頭走過的弧留光帶（**用 butt 端點一段段畫，圓端點會疊成一顆顆珠子**）。甩著張手 150ms → info.throw → throwPose：380ms 飛向鏡頭變大、鎚面正對鏡頭砸到畫面中央（白閃、兩圈衝擊波、螢幕裂痕細光線、往外竄的閃電、震 0.05、soundThrow 內建 thunderStrike）→ 彈開 → 1500ms 飛回手上（握住的電光＋thunderCatch）。丟出去 2.6 秒內觸發器不算放開。
 - 測試 `node test/summon-hammer.test.mjs` 加了：揮動中手糊掉不放開、集雷＋大雷擊、畫圈甩鎚、甩著張手丟出去後還握著。逐格預覽 shot() 多了 big／chargeAt／spinFrom／throwAt。**待使用者實測**：畫圈的靈敏度（真人轉手腕的半徑）、舉高集雷時手部模型抓不抓得到。
+
+## 0.17.0：雙手比 YA → 放煙火（第一個用 Three.js 的特效）
+- 反應 `fireworks`（asset 放煙火，priority 3）＝`doubleV`（兩隻手都是食指＋中指伸直張開成 V、無名＋小指彎，兩手掌心分開 ≥0.9～1.3 掌；holdMs 1000）× 效果 `fireworks`（needs segmentation，5.7 秒）。測試在 `test/new-gestures.test.mjs` 最後。
+- 煙火本體＝使用者給的 00GameDevs 匯出檔 `effects/vendor/fireworks-bloom.js`（MIT，檔頭授權保留；`extension/第三方授權.txt` 放 00GameDevs＋Three.js 的 MIT 全文，README 有註明）。npm 加 `three@0.187.0`。**之後再接 00gamedevs.com 的特效照這個做**：檔案原封放 vendor/，效果檔建 WebGLRenderer(OffscreenCanvas) 共用一份、`fx.setTime(t)`＋`fx.render(renderer, scene, camera)`，黑底結果用 lighter 疊回。
+- 因為加了 Three.js，build.mjs 改成 `minify: true, keepNames: true`（page.js 2.7MB→1.46MB）；strict_check 通過。
+- 融進畫面：multiply 變夜晚 → 煙火縮 16×9 再 64×36 模糊放大當環境光（直接放大會一格一格）→ 用遮罩把人切出來 → 煙火 lighter → 人蓋回最上面（煙火在人後面的天空）。沒遮罩時煙火直接疊上去、淡一點。相機 fov 21、地面在畫面下緣外；畫面比較窄時加大垂直視角。數量 18、glow 0.6、burstSize 0.9（24 發 glow 0.8 高潮會整片過曝白掉）。
+- 內建音 `fireworks`：照效果 24 發的時間表（開場晚 0.2 秒）合成升空咻聲＋碰＋劈啪；效果數量改了聲音不會跟著變。
+- **待使用者實測**：雙手比 YA 的抓取率、第一次觸發編譯著色器的卡頓、Meet 裡的效能。

@@ -22,7 +22,7 @@ const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
 const extId = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)
   .replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
 const define = { __EXT_ID__: JSON.stringify(extId), __VERSION__: JSON.stringify(manifest.version), __WEB__: JSON.stringify(web) };
-const common = { define, bundle: true, format: 'iife', target: 'chrome120', logLevel: 'warning', legalComments: 'none' };
+const common = { define, bundle: true, format: 'iife', target: 'chrome120', logLevel: 'warning', legalComments: 'none', minify: true, keepNames: true }; // 0.17.0 加了 Three.js（放煙火）→ 壓縮，page.js 才不會大三倍
 if (web) {
   // 網站版：試鏡頁當首頁、設定頁、偵測器，前面都先載入假的 chrome API（src/web/chrome-shim.js）
   await build({ ...common, entryPoints: { 'chrome-shim': 'src/web/chrome-shim.js', popup: 'src/popup/popup.js', detector: 'src/detector/detector.js', preview: 'src/preview/preview.js' }, outdir: out });

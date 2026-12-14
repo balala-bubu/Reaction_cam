@@ -18,6 +18,7 @@ import customShow from './custom-show.js';
 import deathBall from './death-ball.js';
 import spiritBomb from './spirit-bomb.js';
 import mjolnir from './mjolnir.js';
-const list = [popupImage, dust, teleport, kamehameha, gearThird, spiderWeb, fingerGun, floatUp, otherWorld, claws, bubble, neonMark, headSquash, shadowClone, customShow, deathBall, spiritBomb, mjolnir];
+import fireworks from './fireworks.js';
+const list = [popupImage, dust, teleport, kamehameha, gearThird, spiderWeb, fingerGun, floatUp, otherWorld, claws, bubble, neonMark, headSquash, shadowClone, customShow, deathBall, spiritBomb, mjolnir, fireworks];
 export const effects = Object.fromEntries(list.map((e) => [e.name, e]));
 export default list;

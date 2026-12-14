@@ -399,6 +399,49 @@ export const builtinSounds = {
     }
     return buf;
   },
+  // 放煙火（0.17.0）：跟煙火效果（24 發、開場晚 0.2 秒）同一張時間表：
+  // 升空時低低的「咻」往上滑、綻放時「碰」（悶響＋噪聲衝擊，越大顆越響）、之後細碎的劈啪聲，5.6 秒
+  fireworks(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 5.6);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    const SH = [[0, 0.48, 7.4], [0.03, 0.53, 8.6], [0.06, 0.58, 8.2], [0.1, 0.58, 7.8], [0.14, 0.66, 7.8], [0.22, 0.76, 8.8], [0.38, 0.92, 8], [1.04, 1.62, 9.2], [1.14, 1.7, 8.2], [1.24, 1.88, 12], [1.38, 1.98, 8.2], [1.44, 2.06, 13.2], [1.56, 2.14, 8.8], [1.62, 2.2, 9.4], [1.68, 2.3, 8.2], [1.74, 2.3, 7.4], [1.96, 2.84, 9.2], [2.02, 2.94, 12.2], [2.1, 3, 10.2], [2.22, 3.06, 9.4], [2.48, 3.22, 11.2], [2.62, 3.3, 10.6], [3.02, 3.62, 11.6], [3.12, 3.68, 8.6]];
+    const OFF = 0.2;
+    const add = (t0, fn, dur) => {
+      const i0 = Math.max(0, Math.floor((t0 + OFF) * sr)), n = Math.min(len - i0, Math.floor(dur * sr));
+      fn(i0, n);
+    };
+    SH.forEach(([launch, burst, rad], k) => {
+      // 升空：帶通噪聲往上滑（每發不同高低），很小聲
+      if (k % 2 === 0) add(launch, (i0, n) => {
+        let y1 = 0, y2 = 0; const f0 = 500 + (k * 137) % 400, dur = burst - launch;
+        for (let j = 0; j < n; j++) {
+          const t = j / sr, f = f0 + 1600 * (t / dur), w = (2 * Math.PI * f) / sr, q = 0.97;
+          const y = (Math.random() * 2 - 1) * (1 - q) * 2 + 2 * q * Math.cos(w) * y1 - q * q * y2; y2 = y1; y1 = y;
+          d[i0 + j] += y * 1.6 * Math.min(1, t / 0.05) * Math.max(0, 1 - t / dur) * 0.35;
+        }
+      }, burst - launch);
+      // 綻放：碰＋劈啪
+      const g = 0.35 + 0.65 * Math.min(1, (rad - 6) / 7);
+      add(burst, (i0, n) => {
+        let ph = 0, lp = 0, hp = 0, prev = 0, crack = 0;
+        for (let j = 0; j < n; j++) {
+          const t = j / sr, nz = Math.random() * 2 - 1;
+          ph += (2 * Math.PI * (45 + 90 * Math.exp(-t * 18))) / sr;
+          const thump = Math.sin(ph) * Math.exp(-t * 7) * 1.1;
+          lp += (nz - lp) * 0.25;
+          const blast = lp * Math.exp(-t * 22) * 1.4;
+          hp = 0.85 * (hp + nz - prev); prev = nz;
+          if (t > 0.25 && Math.random() < 0.0012 * Math.exp(-(t - 0.25) * 1.5)) crack = 1;
+          crack *= 0.993;
+          const crackle = hp * crack * 0.5;
+          d[i0 + j] += (thump + blast + crackle) * g * 0.55;
+        }
+      }, 1.8);
+    });
+    for (let i = 0; i < len; i++) d[i] = Math.tanh(d[i] * 1.2) * 0.85;
+    return buf;
+  },
 };
 
 // 金屬聲：摩擦噪聲（共振頻率掃過）＋不和諧泛音（像刀刃震動）
