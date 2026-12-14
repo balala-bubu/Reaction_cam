@@ -216,7 +216,7 @@ export default {
     flyMs: '飛過來要多久（毫秒），預設 700',
     strikeMs: '一次雷擊多久（毫秒），預設 1500',
     dropMs: '放開後掉下去要多久（毫秒），預設 1000',
-    leadMs: '往前預測多久補偵測延遲（毫秒），預設 110',
+    leadMs: '往前預測多久補偵測延遲（毫秒），預設 32',
     throwMs: '丟出去到飛回手上要多久（毫秒），預設 1500',
   },
   duration(o, phase) {
@@ -245,9 +245,9 @@ export default {
       } catch { S.sky ||= [0.35, 0.35, 0.38]; S.ground ||= [0.18, 0.16, 0.14]; }
     }
 
-    // ---- 追手（One Euro 去抖＋往前預測）----
+    // ---- 追手（自適應去抖＋往前預測）----
     const hand = live.hands?.[0];
-    if (hand && hand !== S.lastHand) { S.lastHand = hand; track(S, hand.pts, now); }
+    if (hand && hand !== S.lastHand) { S.lastHand = hand; track(S, hand.pts, now, hand.sampleAt); }
     const H = S.tr ? handPose(S, w, h, now, dt, o) : null;
 
     // ---- 鎚子這一格的位置／角度 ----
@@ -623,54 +623,99 @@ export default {
   },
 };
 
-// ---- 追手：關鍵點 One Euro 去抖 ＋ 速度 ----
-function track(S, pts, now) {
-  const tr = S.tr;
-  if (!tr || now - tr.seen > 600) { S.tr = { tgt: Float32Array.from(pts), vel: new Float32Array(63), seen: now, spd: 0 }; return; }
-  const gap = Math.max(0.01, (now - tr.seen) / 1000);
-  const spd = Math.hypot(pts[27] - tr.tgt[27], pts[28] - tr.tgt[28]) / gap;
-  tr.spd = tr.spd * 0.5 + spd * 0.5;
-  const f = new Float32Array(63);
-  for (let i = 0; i < 63; i++) {
-    const cut = (i % 3 === 2 ? 0.6 : 1.3) + 14 * tr.spd;
-    const al = 1 / (1 + 1 / (2 * Math.PI * cut * gap));
-    f[i] = tr.tgt[i] + (pts[i] - tr.tgt[i]) * al;
-  }
-  if (gap < 0.3) for (let i = 0; i < 63; i++) tr.vel[i] = tr.vel[i] * 0.5 + ((f[i] - tr.tgt[i]) / gap) * 0.5;
-  else tr.vel.fill(0);
-  tr.tgt = f; tr.seen = now;
+// 使用掌根與四個指根的共同位移，避免單一指節的深度雜訊放大成旋轉。
+const ANCHORS = [0, 5, 9, 13, 17];
+function center(pts) {
+  return [0, 1].map((axis) => ANCHORS.reduce((sum, i) => sum + pts[3 * i + axis], 0) / ANCHORS.length);
 }
 
-// 手的座標系、握點、看不見的手（膠囊）
-function handPose(S, w, h, now, dt, o) {
+export function track(S, pts, now, sampleAt = now) {
+  const tr = S.tr;
+  if (tr && sampleAt <= tr.sampleAt) return; // 隔次推論可能沿用同一份手部資料
+  if (pts.length !== 63 || !pts.every(Number.isFinite)) return;
+  const c = center(pts);
+  if (!tr || sampleAt - tr.sampleAt > 180) {
+    S.tr = { tgt: Float32Array.from(pts), c, vel: [0, 0], seen: now, sampleAt, spd: 0 };
+    return;
+  }
+  const gap = Math.max(0.01, (sampleAt - tr.sampleAt) / 1000);
+  const velocity = c.map((x, i) => (x - tr.c[i]) / gap);
+  const speed = Math.hypot(...velocity);
+  // 單幀突然跳到遠處時，等下一次觀測確認。連續移動則照常跟隨。
+  if (speed > 4 && speed * gap > 0.16 && !tr.pending) {
+    tr.pending = true;
+    return;
+  }
+  tr.pending = false;
+  const blend = 1 - Math.exp(-gap / 0.035);
+  tr.vel = velocity.map((v, i) => tr.vel[i] + (v - tr.vel[i]) * blend);
+  // 同方向連續移動才增加跟手速度，方向反覆的小抖動互相抵消。
+  tr.spd = Math.min(speed, Math.hypot(...tr.vel));
+  const motion = smooth(tr.spd, 0.085, 0.5);
+  for (let i = 0; i < 63; i++) {
+    const depth = i % 3 === 2;
+    const tau = depth ? 0.085 - 0.05 * motion : 0.066 - 0.060 * motion;
+    tr.tgt[i] += (pts[i] - tr.tgt[i]) * (1 - Math.exp(-gap / tau));
+  }
+  tr.c = c;
+  tr.seen = now;
+  tr.sampleAt = sampleAt;
+}
+
+export function handPose(S, w, h, now, dt, o) {
   const tr = S.tr, age = now - tr.seen;
-  // 0.15.1 使用者：往下揮時鎚子跟不上 → 手快的時候往前預測多一點（最多 0.22 秒）、平滑少一點
-  const ahead = (Math.min(age + (o.leadMs ?? 110), 220) / 1000) * smooth(tr.spd, 0.1, 0.45);
-  const P = (i) => [(tr.tgt[i * 3] + tr.vel[i * 3] * ahead) * w, (tr.tgt[i * 3 + 1] + tr.vel[i * 3 + 1] * ahead) * h, (tr.tgt[i * 3 + 2] + tr.vel[i * 3 + 2] * ahead) * w];
-  const pts = Array.from({ length: 21 }, (_, i) => P(i));
-  const palm = Math.hypot(...sub(pts[9], pts[0])) || h * 0.1;
-  const U = norm(sub(pts[5], pts[17]));
-  let F = sub(pts[9], pts[0]); F = norm(sub(F, mul(U, dot(F, U))));
-  const N = cross(U, F);
+  if (age > 100 && S.handCache) return S.handCache;
+  const pts = Array.from({ length: 21 }, (_, i) => [tr.tgt[3*i] * w, tr.tgt[3*i+1] * h, tr.tgt[3*i+2] * w]);
+  const palm = Math.hypot(...sub(pts[9], pts[0]));
+  const span = sub(pts[5], pts[17]);
+  const U = norm(span);
+  const forward = sub(pts[9], pts[0]);
+  const axis = sub(forward, mul(U, dot(forward, U)));
+  if (palm < 3 || Math.hypot(...span) < palm * 0.18 || Math.hypot(...axis) < palm * 0.2) return S.handCache ?? null;
+  const F = norm(axis), N = cross(U, F);
+  // 只平移整隻手；限制超前量，急停時立刻撤掉預測。
+  const ahead = Math.min(65, Math.max(0, (o.leadMs ?? 32) + age)) / 1000 * smooth(tr.spd, 0.12, 0.4);
+  const shift = [tr.vel[0] * w * ahead, tr.vel[1] * h * ahead, 0];
+  const offset = mul(shift, Math.min(1, palm * 0.36 / (Math.hypot(...shift) || 1)));
+  for (let i = 0; i < pts.length; i++) pts[i] = add(pts[i], offset);
   // 握拳：至少三隻手指的指尖比第二指節離手腕近（有遲滯，不會一直切換）
   const d2 = (a, b) => Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
   const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => d2(t, 0) < d2(p, 0) * (S.fist ? 1.12 : 1.0)).length;
   S.fist = curled >= 3;
   const mcp = [5, 9, 13, 17].reduce((a, i) => add(a, mul(pts[i], 0.25)), [0, 0, 0]);
   const pip = [6, 10, 14, 18].reduce((a, i) => add(a, mul(pts[i], 0.25)), [0, 0, 0]);
-  const gripT = S.fist ? lerp3(mcp, pip, 0.5) : lerp3(mcp, pts[0], 0.3);
+  const open = lerp3(mcp, pts[0], 0.3), closed = lerp3(mcp, pip, 0.5);
+  const target = Number(S.fist);
+  S.curl = (S.curl ?? target) + (target - (S.curl ?? target)) * (1 - Math.exp(-dt / 0.085));
+  const gripT = lerp3(open, closed, S.curl);
   const qT = qFromCols(F, N, U);
-  // 位置、角度、大小再平滑一點（手的關鍵點每格都會小抖）
-  const k = 1 - Math.exp(-dt / (0.035 - 0.027 * smooth(tr.spd, 0.3, 1.5)));
-  S.grip = S.grip ? lerp3(S.grip, gripT, k) : gripT;
-  S.q = S.q ? qSlerp(S.q, qT, k) : qT;
-  S.palm = S.palm ? S.palm + (palm - S.palm) * k : palm;
+  // 握點、旋轉、縮放分開處理；快速移動不應放大掌寬與深度的抖動。
+  const motion = smooth(tr.spd, 0.085, 0.45);
+  const k = 1 - Math.exp(-dt / (0.055 - 0.046 * motion));
+  if (!S.grip || Math.hypot(...sub(gripT, S.grip)) > palm * 0.009) {
+    S.grip = S.grip ? lerp3(S.grip, gripT, k) : gripT;
+  }
+  if (!S.q) S.q = qT;
+  else {
+    const cosine = Math.abs(qT.reduce((sum, x, i) => sum + x * S.q[i], 0));
+    const angle = 2 * Math.acos(Math.min(1, cosine));
+    if (angle > 0.018) {
+      const tau = 0.105 - 0.078 * smooth(angle, 0.04, 0.45);
+      S.q = qSlerp(S.q, qT, Math.min(1 - Math.exp(-dt / tau), 9 * dt / angle));
+    }
+  }
+  if (!S.palm) S.palm = palm;
+  const change = palm / S.palm - 1;
+  if (Math.abs(change) > 0.015) {
+    S.palm += S.palm * Math.max(-0.25, Math.min(0.25, change)) * (1 - Math.exp(-dt / 0.1));
+  }
   const occ = [];
   for (const [a, b] of BONES) {
     const r = S.palm * (a === 0 || b - a === 4 ? 0.2 : a <= 4 && b <= 4 ? 0.13 : 0.11);
     occ.push(...pts[a], r, ...pts[b], r);
   }
-  return { grip: S.grip, q: S.q, s: Math.min(S.palm * (o.size ?? 3.8), h * (o.maxLen ?? 0.85)) / LEN, fist: S.fist, occ, palm: S.palm };
+  S.handCache = { grip: S.grip, q: S.q, s: Math.min(S.palm * (o.size ?? 3.8), h * (o.maxLen ?? 0.85)) / LEN, fist: S.fist, occ, palm: S.palm };
+  return S.handCache;
 }
 
 // 甩鎚：柄尾在手上，鎚子在傾斜的水平面上繞圈（遠的那半圈在上面，看起來是一個橢圓）
@@ -790,3 +835,4 @@ function shake(ctx, w, h, S, amp) {
   const z = 1 + (2 * amp) / Math.min(w, h);
   ctx.drawImage(S.buf, dx - (w * (z - 1)) / 2, dy - (h * (z - 1)) / 2, w * z, h * z);
 }
+

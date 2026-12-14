@@ -133,12 +133,12 @@ function onFrame(msg) {
         const lm = h.landmarks[k];
         const pts = new Float32Array(lm.length * 3);
         for (let i = 0; i < lm.length; i++) { pts[i * 3] = lm[i].x; pts[i * 3 + 1] = lm[i].y; pts[i * 3 + 2] = lm[i].z; }
-        lastHands.push({ pts, side: h.handedness?.[k]?.[0]?.categoryName || '' });
+        lastHands.push({ pts, sampleAt: id, side: h.handedness?.[k]?.[0]?.categoryName || '' });
       }
     }
     if (msg.hands && hands) {
       // 這次沒跑手的話，沿用上次的結果（複製一份才能轉交）
-      for (const hd of lastHands) { const pts = new Float32Array(hd.pts); result.hands.push({ pts, side: hd.side }); transfer.push(pts.buffer); }
+      for (const hd of lastHands) { const pts = new Float32Array(hd.pts); result.hands.push({ pts, sampleAt: hd.sampleAt, side: hd.side }); transfer.push(pts.buffer); }
     }
     result.handModel = hands ? 'ok' : (handError || 'loading');
     // 身體：只有在有啟用的反應需要時才跑；每 2 次偵測跑 1 次（抱頭是慢動作）
