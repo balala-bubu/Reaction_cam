@@ -10,6 +10,7 @@ Chrome 擴充（MV3），在 Google Meet 裡依表情/手勢觸發畫面特效�
 - **網站版不另外測試**（使用者決定）：只靠 Actions 確認建得起來。使用者回報網站版有問題才修。
 - 0.12.2：試鏡頁手機排版（preview.css 最下面 `@media (max-width:720px)`）＋畫面全螢幕按鈕 `#fs`（按 F；iPhone 不支援元素全螢幕 → `.stage.fs` 用 CSS 蓋滿）。
 - 0.12.4：試鏡頁狀態膠囊選單加「📷 拍背景」（`shootPlate()`，倒數顯示在 #cue），試鏡頁沒有 Meet 除錯面板。選單只更新數值、按鈕只建一次（以前每 0.2 秒整個重畫，手機點不到）。手機要在點擊當下啟動音效：`unlockAudio()`（開攝影機那一下＋之後每次點畫面），iPhone 靜音模式下網頁音效本來就沒聲音。
+- 0.16.1：網站版被 GitHub Pages 擋「Rate limit exceeded」→ 原因是 bundled.js 每次載入把每個反應×每種副檔名（含大寫）都試一次，上千個 404。build --web 產生 `素材/清單.json`，網站版（`__WEB__`）只抓清單上有的檔案；擴充版照舊逐一試（本機檔案沒限制，使用者可直接丟檔案）。**新增素材相關請求時別再讓網站版大量試檔名。**
 - 本機打包：`python3 scripts/package.py` → out/reaction-cam-extension.zip（Python zipfile，中文檔名不亂碼）。
 接新需求時：先讀本檔案 + `CATALOG.md`（能力目錄），**不要**通讀整個 src。
 

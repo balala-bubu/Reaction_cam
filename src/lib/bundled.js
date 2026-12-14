@@ -11,14 +11,27 @@ const cache = new Map(); // `${名稱}.${副檔名}` → Promise<dataURL | null>
 
 const toDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 
+// 0.16.1 網站版（GitHub Pages）：以前每次載入會把每個反應的每種副檔名都試一次（上千個請求，大多 404），
+// 被 GitHub Pages 擋成「Rate limit exceeded」→ 建置時產生 素材/清單.json，網站版只抓清單上有的檔案。
+// 擴充版讀的是本機檔案，不受限制，照舊逐一試（使用者可以直接把檔案丟進資料夾）。
+let listP = null;
+function fileList() {
+  if (typeof __WEB__ === 'undefined' || !__WEB__) return Promise.resolve(null);
+  listP ||= fetch(chrome.runtime.getURL('素材/清單.json')).then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a)).catch(() => new Set());
+  return listP;
+}
+
 function tryFile(file) {
   if (!cache.has(file)) {
-    cache.set(file, fetch(chrome.runtime.getURL('素材/' + file))
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => (b && b.size ? toDataUrl(b) : null))
-      .catch(() => null));
+    cache.set(file, fileList().then((list) => (list && !list.has(file) ? null : fetchFile(file))));
   }
   return cache.get(file);
+}
+function fetchFile(file) {
+  return fetch(chrome.runtime.getURL('素材/' + file))
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => (b && b.size ? toDataUrl(b) : null))
+    .catch(() => null);
 }
 
 // 回傳 { data, file }（找不到就 null）

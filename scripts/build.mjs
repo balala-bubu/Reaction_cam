@@ -2,7 +2,7 @@
 //      node scripts/build.mjs --test → dist-test/（多允許 http://localhost，給自動測試用）
 //      node scripts/build.mjs --web  → dist-web/（試玩網站版，GitHub Pages 用；跟擴充同一份程式）
 import { build } from 'esbuild';
-import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
@@ -33,6 +33,8 @@ if (web) {
     writeFileSync(`${out}/${to}`, html);
   }
   writeFileSync(`${out}/.nojekyll`, '');
+  // 0.16.1 素材清單：網站版只抓真的有的檔案（不然每次載入上千個 404，GitHub Pages 會擋）
+  writeFileSync(`${out}/素材/清單.json`, JSON.stringify(readdirSync(`${out}/素材`).filter((f) => !f.endsWith('.txt') && f !== '清單.json')));
   console.log(`built → ${out}/`);
   process.exit(0);
 }
