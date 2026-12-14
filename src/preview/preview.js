@@ -1,3 +1,4 @@
+import { motionLab } from './motion-lab.js';
 // 試鏡頁（0.12.0 新版）：在擴充自己的頁面裡跑跟 Meet 一模一樣的流程（同一份 bridge + page 程式碼），
 // 加上新的設定介面：上面畫面、下面類別卡片（動作迷因／動作特效／人物特效／自訂）。
 // 點卡片 → 左邊設定、畫面滑到右邊，即時顯示這個動作的分數。自訂類別可以錄自己的動作。
@@ -463,7 +464,7 @@ function popFill(full) {
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'btns' }, bones, adv, opt));
+    h('div', { class: 'btns' }, bones, h('button', { class: 'ghost', onclick: () => { pop.hidden = true; showLab(); } }, '動作回放'), adv, opt));
   syncPopBtns();
 }
 function syncPopBtns() {
@@ -591,6 +592,7 @@ $('bri').oninput = () => showBrightness(Number($('bri').value));
 $('bri').onchange = () => { const v = Number($('bri').value); save((s) => { s.previewBrightness = v; }); };
 syncControls();
 
+const showLab = motionLab(engine(), $('v'), () => S);
 mountSkeleton($('v'), engine(), () => S?.previewSkeleton);
 
 // ---------- 開始 ----------

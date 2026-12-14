@@ -1,3 +1,4 @@
+import { track } from '../lib/hand-track.js';
 // 效果：金屬爪（持續型，continuous: true）。觸發器見 detectors/claw-flick.js
 // 引擎階段：charge＝爪子伸出來、一直黏在手上（觸發器 armed 時分數一直 1）；再甩一下 info.push → fire＝收回；
 //   面板測試按鈕直接開始時，觸發器沒 armed → graceMs 後 cancel（也是收回）。
@@ -31,8 +32,8 @@ export default {
     clawLen: '爪子長度（幾個手掌長），預設 1.45',
     outMs: '伸出來要多久，預設 150',
     inMs: '收回去要多久，預設 200',
-    leadMs: '往前預測多久，補償偵測延遲（毫秒），預設 80；爪子落後手就調大，會超過手就調小',
-    lostMs: '偵測暫時抓不到手時，爪子留著多久（毫秒），預設 700',
+    leadMs: '往前預測多久，補償偵測延遲（毫秒），預設 32；爪子落後手就調大，會超過手就調小',
+    lostMs: '偵測暫時抓不到手時，爪子留著多久（毫秒），預設 420',
     minTravel: '一刀至少劃多遠才出聲（畫面高的幾倍），預設 0.12',
     stab: '往鏡頭刺穿螢幕：true 開、false 關，預設 false（0.10.3 使用者：太容易觸發，先關掉）',
     stabGrow: '往鏡頭刺：0.3 秒內手掌變大幾倍才算，預設 1.3',
@@ -65,24 +66,29 @@ export default {
     // lostMs 內抓回來就接上，超過才淡掉。
     S.tracks ||= [];
     if (live !== S.lastLive) { S.lastLive = live; ingest(S.tracks, live.hands || [], now, a); }
-    const lostMs = o.lostMs ?? 700, leadMs = o.leadMs ?? 80;
+    const lostMs = o.lostMs ?? 420, leadMs = o.leadMs ?? 32;
     S.tracks = S.tracks.filter((tr) => now - tr.seen < lostMs);
     for (const tr of S.tracks) {
       const age = now - tr.seen;
-      // 預測多遠：偵測後經過的時間＋補償偵測延遲，最多 0.15 秒（抓不到很久就不再往前推）
-      // 0.10.2：手幾乎不動時不預測（速度裡全是雜訊，預測會把抖動放大）
-      const ahead = (Math.min(age + leadMs, 150) / 1000) * smooth01((tr.spd - 0.1) / 0.35);
-      const pred = new Float32Array(63);
-      for (let i = 0; i < 63; i++) pred[i] = tr.tgt[i] + tr.vel[i] * ahead;
+      // 不分別預測每個關節，避免指節間距和爪面在移動時變形。
+      const ahead = Math.min(age + leadMs, 65) / 1000 * smooth01((tr.spd - 0.12) / 0.3);
+      const [vx, vy] = tr.filter.tr.vel;
+      const step = Math.min(ahead, 0.35 * tr.size / (Math.hypot(vx * a, vy) || 1));
+      const pred = tr.tgt.slice();
+      for (let i = 0; i < 63; i += 3) { pred[i] += vx * step; pred[i + 1] += vy * step; }
       if (!tr.disp) tr.disp = pred;
       const kk = 1 - Math.exp(-dt / 0.025);
       tr.dt = dt;
       for (let i = 0; i < 63; i++) tr.disp[i] += (pred[i] - tr.disp[i]) * kk;
       tr.alpha = age < 300 ? 1 : 1 - (age - 300) / (lostMs - 300);
       if (e > 0.01) {
-        const q0 = quads.length;
-        const tips = buildHand(tr, a, o, e, quads, slits, edges);
+        const q0 = quads.length, edge0 = edges.length, slit0 = slits.length;
+        const tips = buildHand(tr, a, {
+          clawLen: live.clawLen ?? o.clawLen, spread: live.spread ?? o.spread,
+        }, e, quads, slits, edges);
         for (let i = q0; i < quads.length; i++) quads[i].al = tr.alpha;
+        for (let i = edge0; i < edges.length; i++) edges[i].k *= tr.alpha;
+        for (let i = slit0; i < slits.length; i++) slits[i].k *= tr.alpha;
         tipsNow.push({ tr, tips });
       } else tr.tips = null;
     }
@@ -152,8 +158,8 @@ export default {
     for (const s of slits) {
       const r = s.r * h;
       const g = ctx.createRadialGradient(s.x * h, s.y * h, 0, s.x * h, s.y * h, r);
-      g.addColorStop(0, `rgba(40,10,10,${0.55 * s.k})`);
-      g.addColorStop(1, 'rgba(40,10,10,0)');
+      g.addColorStop(0, `rgba(15,24,37,${0.55 * s.k})`);
+      g.addColorStop(1, 'rgba(15,24,37,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(s.x * h, s.y * h, r, 0, Math.PI * 2); ctx.fill();
     }
@@ -227,12 +233,15 @@ function buildHand(H, a, o, e, quads, slits, edges) {
   H.F = H.F ? norm(add(H.F, mul(sub(norm(sub(P(9), P(0))), H.F), kt))) : norm(sub(P(9), P(0)));
   const F = H.F;
   const A0 = sub(P(5), P(17));
-  let Nc = norm(cross(A0, F));
+  const normal = cross(A0, F);
+  // 側面指根重疊時保持上次法向，避免接近零的向量被放大。
+  const Nc = H.N && len(normal) < palm * 0.15 ? mul(H.N, H.sign) : norm(normal);
   // 手背方向：握拳時 PIP（6,10,14,18）在指根（5,9,13,17）的掌心那一側
   const pip = sub(mean(P, [6, 10, 14, 18]), mean(P, [5, 9, 13, 17]));
   const pw = dot(pip, Nc);
   // 手背方向要連續 6 格都說反了才翻面（偶爾一格看錯，爪子不會整片翻過去）
-  if (Math.abs(pw) > palm * 0.18) {
+  if (Math.abs(pw) > palm * 0.18 && H.orientationAt !== H.seen) {
+    H.orientationAt = H.seen;
     const want = pw > 0 ? -1 : 1;
     if (!H.signSet) { H.sign = want; H.signSet = true; }
     else if (want !== H.sign) { if (++H.flipVotes >= 6) { H.sign = want; H.flipVotes = 0; } }
@@ -240,23 +249,36 @@ function buildHand(H, a, o, e, quads, slits, edges) {
   }
   H.flipVotes ||= 0;
   const N1 = mul(Nc, H.sign);
-  H.N = H.N && dot(H.N, N1) > 0 ? norm(add(H.N, mul(sub(N1, H.N), kt))) : N1;
+  if (!H.N) H.N = N1;
+  else if (dot(H.N, N1) > -0.5) H.N = norm(add(H.N, mul(sub(N1, H.N), kt)));
+  else if (H.lastVote !== H.seen) {
+    H.lastVote = H.seen;
+    if (++H.reverseCount >= 3) { H.N = N1; H.reverseCount = 0; }
+  }
+  if (dot(H.N, N1) > 0) H.reverseCount = 0;
   const A = norm(cross(F, H.N));
   const N = cross(A, F);
+  // 以四個指根中心固定三條間距，少量保留個人指節曲線。
+  const knuckles = mean(P, [5, 9, 13, 17]);
+  const span = Math.max(0.5 * palm, Math.min(1.15 * palm, len(A0)));
+  H.span = (H.span ?? span) + (span - (H.span ?? span)) * kt;
+  const lateral = dot(A, A0) < 0 ? mul(A, -1) : A;
   const L = (o.clawLen ?? 1.45) * palm;
   const wd = 0.17 * palm, th = 0.09 * palm;
   const s0 = 1 - e;                    // 還藏在手裡的那段
   const tips = [];
   PAIRS.forEach(([i, j], c) => {
-    const spread = (1 - c) * 0.07;     // 三片微微張開
-    const Fk = norm(add(F, mul(A, spread)));
-    const base = add(add(mul(add(P(i), P(j)), 0.5), mul(N, 0.12 * palm)), mul(F, 0.03 * palm));
+    const spread = (1 - c) * (o.spread ?? 0.08);     // 三片微微張開
+    const Fk = norm(add(F, mul(lateral, spread)));
+    const anchor = add(knuckles, mul(lateral, (1 - c) * H.span / 3));
+    const root = add(mul(anchor, 0.7), mul(add(P(i), P(j)), 0.15));
+    const base = add(add(root, mul(N, 0.08 * palm)), mul(F, 0.04 * palm));
     slits.push({ x: base[0], y: base[1], r: wd * 0.9, k: clamp01(e * 3) });
-    const n = 12;
+    const n = 16;
     const ring = [];
     for (let k = 0; k <= n; k++) {
       const s = s0 + (1 - s0) * (k / n);
-      const u = (s - s0) * L;
+      const u = (s - s0) * L * (c === 1 ? 1 : 0.94);
       const bend = 0.06 * L * s * s;     // 稍微往手背那邊彎
       const vs = bend + wd / 2 - (s > 0.8 ? wd * 0.35 * ((s - 0.8) / 0.2) ** 2 : 0);
       const ve = bend - wd / 2 + (s > 0.5 ? wd * 0.65 * ((s - 0.5) / 0.5) ** 1.4 : 0);
@@ -293,33 +315,23 @@ function ingest(tracks, hands, now, a) {
       const d = Math.hypot(c[0] - pc[0], c[1] - pc[1]);
       if (d < bd) { bd = d; best = tr; }
     }
-    if (best && bd < Math.max(0.18, sz * 2.5)) {
-      used.add(best);
-      const gap = (now - best.seen) / 1000;
-      // 0.10.2 去抖：One Euro 濾波——手慢的時候強力平滑（關鍵點本身會抖），快的時候幾乎不平滑（才跟得上）
-      const pc = cen(best.raw), spd = Math.hypot(c[0] - pc[0], c[1] - pc[1]) / Math.max(gap, 0.02);
-      best.spd = best.spd * 0.5 + spd * 0.5;
-      const f = new Float32Array(63);
-      for (let i = 0; i < 63; i++) {
-        const cut = (i % 3 === 2 ? 0.6 : 1.2) + 14 * best.spd; // z 抖得更厲害，平滑更多
-        const al = 1 / (1 + 1 / (2 * Math.PI * cut * Math.max(gap, 0.01)));
-        f[i] = best.tgt[i] + (hd.pts[i] - best.tgt[i]) * al;
-      }
-      if (gap > 0.02 && gap < 0.3) {
-        for (let i = 0; i < 63; i++) best.vel[i] = best.vel[i] * 0.5 + ((f[i] - best.tgt[i]) / gap) * 0.5;
-      } else best.vel.fill(0);
-      // 跳很遠（抓回來時位置差很多）就直接跳過去，不要慢慢滑
-      const jump = best.disp && Math.hypot(hd.pts[27] - best.disp[27], hd.pts[28] - best.disp[28]) > sz * 3;
-      if (jump) { best.disp = null; best.tgt = Float32Array.from(hd.pts); best.vel.fill(0); } else best.tgt = f;
-      best.raw = Float32Array.from(hd.pts); best.seen = now;
-      best.sizes = (best.sizes || []).filter((z) => now - z.t <= 400); best.sizes.push({ s: sz, t: now });
-    } else {
-      const tr = { tgt: Float32Array.from(hd.pts), raw: Float32Array.from(hd.pts), vel: new Float32Array(63), disp: null, seen: now, sign: -1, tips: null, spd: 0, sizes: [{ s: sz, t: now }] };
-      used.add(tr); tracks.push(tr);
+    if (!best || bd > Math.max(0.18, sz * 2.5)) {
+      best = { filter: {}, sign: -1, flipVotes: 0, reverseCount: 0, sizes: [] };
+      tracks.push(best);
     }
+    used.add(best);
+    track(best.filter, hd.pts, now, hd.sampleAt);
+    const f = best.filter.tr;
+    if (!f) { tracks.splice(tracks.indexOf(best), 1); continue; }
+    if (f.seen === best.seen) continue;
+    if (f.seen - best.seen > 180) {
+      best.disp = best.tips = best.stroke = null;
+      best.travel = 0;
+    }
+    best.tgt = f.tgt; best.seen = f.seen; best.spd = f.spd; best.size = sz;
+    best.sizes = best.sizes.filter(z => now - z.t <= 400);
+    best.sizes.push({ s: sz, t: now });
   }
-  // 這次沒抓到的手：速度慢慢減下來（慣性）
-  for (const tr of tracks) if (!used.has(tr)) for (let i = 0; i < 63; i++) tr.vel[i] *= 0.7;
   // 最多兩隻手
   if (tracks.length > 2) { tracks.sort((x, y) => y.seen - x.seen); tracks.length = 2; }
 }
@@ -386,7 +398,8 @@ function face(quads, p, center, occl, isSpine) {
   // 假環境反射：反射方向朝上＝亮的天花板，朝下＝暗
   const r = sub([0, 0, 1], mul(n, 2 * n[2]));
   const env = clamp01(0.45 - 0.75 * r[1]);
-  const b = (isSpine ? 0.8 : 1) * occl;
+  const stripe = Math.exp(-(((r[1] + 0.18) / 0.16) ** 2));
+  const b = (isSpine ? 0.68 : 0.89 + 0.4 * stripe) * occl;
   const R = Math.min(255, (62 + 85 * diff + 150 * env) * b + 255 * spec);
   const G = Math.min(255, (68 + 88 * diff + 156 * env) * b + 255 * spec);
   const B = Math.min(255, (78 + 94 * diff + 168 * env) * b + 255 * spec);
@@ -425,3 +438,4 @@ function drawMark(ctx, m, now, markMs, h) {
     }
   }
 }
+

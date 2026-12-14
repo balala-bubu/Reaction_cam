@@ -19,8 +19,10 @@ export default {
     params: { stayMs: 3000, fadeMs: 1000, holeSize: 0.09, graceMs: 1000, shotSound: 'sound', fallbackShot: 'gunshot' },
   },
   settings: [
-    { key: 'threshold', label: '靈敏度門檻（0.5～1；太低的話只比手勢不翹也會開始）', type: 'range', min: 0.5, max: 1, step: 0.05, default: 0.6 },
+    { key: 'prepareMs', label: '手形要先穩定多久（毫秒）', type: 'range', min: 80, max: 500, step: 20, default: 140 },
+    { key: 'threshold', label: 'L 形手勢最低分數（越高越嚴格）', type: 'range', min: 0.5, max: 1, step: 0.05, default: 0.6 },
     { key: 'flick', label: '往上翹幾度才算開槍（越小越容易；面板會顯示目前的仰角）', type: 'range', min: 5, max: 30, step: 1, default: 12 },
     { key: 'sound', label: '開槍的音效（每一槍都會播；可不上傳，會用內建的「砰」）', type: 'audio', default: null },
   ],
 };
+
