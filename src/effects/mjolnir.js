@@ -1,0 +1,549 @@
+// 效果：雷神之鎚（持續型 continuous）。觸發器見 detectors/summon-hammer.js
+// 鎚子是使用者提供的 3D 模型（mjolnir-model.js，CC-BY-4.0 TheDevilsEye），用 WebGL 在 OffscreenCanvas 上畫好再貼回畫面：
+//   - 跟著手：手部關鍵點（3D，z 乘畫面寬）算手的座標系：U＝小指根→食指根（握柄方向，鎚頭在食指／拇指那邊）、
+//     F＝手腕→中指根（鎚頭的長邊），握點＝指根與第二指節的中間（握拳時就在拳頭裡）。
+//   - 握在手裡而不是穿過手：先用手部關鍵點畫一隻「看不見的手」（每節手指、手掌一條膠囊，只寫深度），
+//     再畫鎚子，被手擋住的地方就不畫 → 露出攝影機原本的手指。握拳時手的深度往鏡頭前推一點，保證握柄一定藏在拳頭裡；
+//     鎚頭離手很遠，照真實前後關係。手張開（掌心朝鏡頭）時不遮，握柄橫在掌心前面。
+//   - 打光：底色／金屬粗糙度／法線貼圖（PBR 簡化版），環境光用畫面上下半的平均顏色（金屬會反射房間的顏色），閃電時整支泛藍光。
+// 階段（引擎）：charge＝從畫面外飛過來（頭朝前、最後轉成握的角度）→ 握到手上（電光爆一下、震動、音效）→ 一直握著，偶爾竄電；
+//              握著時往下用力揮（live.strike 換新 id）＝雷擊：天上一道閃電劈到鎚頭、再從鎚頭往下分岔劈到地上，畫面變暗閃白、震動。
+//             fire（握拳後張開手）／cancel（手不見）＝鎚子掉下去（重力＋翻轉）。
+// 閃電全部用光畫（lighter 疊加的多層描線：粗淡藍→中亮藍→細白），跟死亡球同一路線，沒有描邊、沒有平塗。
+import { VERTS, INDICES, TEX_BASE, TEX_MR, TEX_NORMAL } from './mjolnir-model.js';
+
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (x, a, b) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+// 模型尺寸（模型單位）：柄尾 z=-7.348、鎚頭頂 z=1.311；鎚頭 x ±2.11、y ±1.24、z -1.42～1.31
+const ZMIN = -7.348, ZMAX = 1.311, LEN = ZMAX - ZMIN;
+const ZGRIP = ZMIN + 0.17 * LEN; // 手握的位置（靠近柄尾，柄尾還露一點出來）
+const HEAD_C = [0, 0, -0.05];
+const HEAD_PTS = [];
+for (const x of [-2.11, 2.11]) for (const y of [-1.24, 1.24]) for (const z of [-1.42, 1.31]) HEAD_PTS.push([x, y, z]);
+for (const p of [[2.11, 0, -0.05], [-2.11, 0, -0.05], [0, 1.24, -0.05], [0, -1.24, -0.05], [0, 0, 1.31], [1, 1.24, 0.6], [-1, -1.24, -0.7]]) HEAD_PTS.push(p);
+
+// ---- 四元數（旋轉）----
+function qFromCols(X, Y, Z) {
+  const m00 = X[0], m10 = X[1], m20 = X[2], m01 = Y[0], m11 = Y[1], m21 = Y[2], m02 = Z[0], m12 = Z[1], m22 = Z[2];
+  const tr = m00 + m11 + m22;
+  let x, y, z, w;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (m21 - m12) / s; x = s / 4; y = (m01 + m10) / s; z = (m02 + m20) / s; }
+  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (m02 - m20) / s; x = (m01 + m10) / s; y = s / 4; z = (m12 + m21) / s; }
+  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = s / 4; }
+  return qn([x, y, z, w]);
+}
+function qn(q) { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; }
+function qCols([x, y, z, w]) {
+  return [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)],
+    [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)],
+    [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]];
+}
+function qMul(a, b) {
+  return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+}
+function qAxis(ax, ang) { const s = Math.sin(ang / 2), n = norm(ax); return [n[0] * s, n[1] * s, n[2] * s, Math.cos(ang / 2)]; }
+function qSlerp(a, b, k) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  if (d < 0) { b = b.map((v) => -v); d = -d; }
+  if (d > 0.9995) return qn(a.map((v, i) => v + (b[i] - v) * k));
+  const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - k) * th) / s, wb = Math.sin(k * th) / s;
+  return a.map((v, i) => v * wa + b[i] * wb);
+}
+
+// ---- WebGL 畫鎚子（整個頁面共用一份）----
+const VS = `#version 300 es
+in vec3 aPos; in vec3 aNor; in vec4 aTan; in vec2 aUv;
+uniform mat4 uM; uniform mat3 uR; uniform vec3 uView;
+out vec3 vN; out vec4 vT; out vec2 vUv;
+void main(){ vec4 p = uM * vec4(aPos, 1.0);
+  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, clamp(p.z / uView.z, -1.0, 1.0), 1.0);
+  vN = uR * aNor; vT = vec4(uR * aTan.xyz, aTan.w); vUv = aUv; }`;
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D tBase, tMR, tNor;
+uniform vec3 uSky, uGround, uKeyDir, uKeyCol; uniform vec4 uGlow; uniform float uAlpha;
+in vec3 vN; in vec4 vT; in vec2 vUv; out vec4 o;
+void main(){
+  vec3 base = pow(texture(tBase, vUv).rgb, vec3(2.2));
+  vec3 mr = texture(tMR, vUv).rgb; float ao = mr.r, rough = clamp(mr.g, 0.12, 1.0), metal = mr.b;
+  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
+  vec3 T = normalize(vT.xyz - N * dot(N, vT.xyz)); vec3 B = cross(N, T) * vT.w;
+  vec3 tn = texture(tNor, vUv).xyz * 2.0 - 1.0; N = normalize(T * tn.x + B * tn.y + N * tn.z);
+  vec3 V = vec3(0.0, 0.0, -1.0), L = normalize(uKeyDir), H = normalize(L + V);
+  float NL = max(dot(N, L), 0.0), NV = max(dot(N, V), 0.001), NH = max(dot(N, H), 0.0);
+  vec3 F0 = mix(vec3(0.04), base, metal);
+  float a = rough * rough, a2 = a * a, dd = NH * NH * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * dd * dd);
+  float k = (rough + 1.0) * (rough + 1.0) / 8.0, G = NL / (NL * (1.0 - k) + k) * NV / (NV * (1.0 - k) + k);
+  vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+  vec3 spec = D * G * F / (4.0 * NL * NV + 0.001);
+  vec3 kd = (1.0 - F) * (1.0 - metal);
+  vec3 col = (kd * base / 3.14159 + spec) * uKeyCol * NL;
+  vec3 amb = mix(uGround, uSky, -N.y * 0.5 + 0.5);
+  vec3 R = reflect(-V, N); vec3 env = mix(uGround, uSky, smoothstep(-0.6, 0.6, -R.y)) * (1.0 + (1.0 - rough) * 0.8);
+  vec3 Fa = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NV, 5.0);
+  col += kd * base * amb * ao + Fa * env * ao;
+  float rim = pow(1.0 - NV, 2.0);
+  col += uGlow.rgb * uGlow.a * (0.12 + 1.4 * rim);
+  col = col / (1.0 + col * 0.2);
+  o = vec4(pow(col, vec3(1.0 / 2.2)) * uAlpha, uAlpha); }`;
+// 看不見的手：每段一條膠囊（畫成方塊，片段著色器算出膠囊表面的深度，只寫深度）
+const OVS = `#version 300 es
+in vec2 aC; in vec4 iA; in vec4 iB; uniform vec3 uView;
+out vec2 vPix; flat out vec4 vA; flat out vec4 vB;
+void main(){ float r = max(iA.w, iB.w); vec2 mn = min(iA.xy, iB.xy) - r, mx = max(iA.xy, iB.xy) + r;
+  vec2 p = mix(mn, mx, aC * 0.5 + 0.5); vPix = p; vA = iA; vB = iB;
+  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0); }`;
+const OFS = `#version 300 es
+precision highp float;
+in vec2 vPix; flat in vec4 vA; flat in vec4 vB; uniform vec3 uView; uniform float uBias; out vec4 o;
+void main(){ vec2 ab = vB.xy - vA.xy; float t = clamp(dot(vPix - vA.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  float d = length(vPix - (vA.xy + ab * t)), r = mix(vA.w, vB.w, t); if (d > r) discard;
+  float z = mix(vA.z, vB.z, t) - sqrt(r * r - d * d) - uBias;
+  gl_FragDepth = clamp(z / uView.z, -1.0, 1.0) * 0.5 + 0.5; o = vec4(0.0); }`;
+
+let R = null; // { gl, cv, ... } 或 { failed: true }
+const b64 = (s) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+function prog(gl, vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error('著色器：' + gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('著色器連結：' + gl.getProgramInfoLog(p));
+  return p;
+}
+function renderer() {
+  if (R) return R;
+  try {
+    const cv = new OffscreenCanvas(16, 16);
+    const gl = cv.getContext('webgl2', { premultipliedAlpha: true, antialias: true, alpha: true, depth: true, preserveDrawingBuffer: true });
+    if (!gl) throw new Error('沒有 WebGL2');
+    const P = prog(gl, VS, FS), O = prog(gl, OVS, OFS);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, b64(VERTS), gl.STATIC_DRAW);
+    [['aPos', 3, 0], ['aNor', 3, 12], ['aTan', 4, 24], ['aUv', 2, 40]].forEach(([n, c, off]) => {
+      const l = gl.getAttribLocation(P, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 48, off);
+    });
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    const idx = b64(INDICES); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    const ovao = gl.createVertexArray(); gl.bindVertexArray(ovao);
+    const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    let l = gl.getAttribLocation(O, 'aC'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    for (const [n, off] of [['iA', 0], ['iB', 16]]) { l = gl.getAttribLocation(O, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(l, 1); }
+    gl.bindVertexArray(null);
+    R = { cv, gl, P, O, vao, ovao, inst, count: idx.length / 2, tex: null, u: {}, ou: {} };
+    for (const n of ['uM', 'uR', 'uView', 'tBase', 'tMR', 'tNor', 'uSky', 'uGround', 'uKeyDir', 'uKeyCol', 'uGlow', 'uAlpha']) R.u[n] = gl.getUniformLocation(P, n);
+    for (const n of ['uView', 'uBias']) R.ou[n] = gl.getUniformLocation(O, n);
+    // 貼圖：JPEG 位元組直接解碼（不經過網址，不受網頁 CSP 影響）
+    Promise.all([TEX_BASE, TEX_MR, TEX_NORMAL].map((d) => createImageBitmap(new Blob([b64(d.slice(d.indexOf(',') + 1))], { type: 'image/jpeg' }))))
+      .then((bms) => {
+        R.tex = bms.map((bm, i) => {
+          const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          return t;
+        });
+      }).catch((e) => { R.failed = true; R.err = e; });
+  } catch (e) { R = { failed: true, err: e }; }
+  return R;
+}
+
+// pose = { pos:[x,y,z], q, s }（模型握點 → 畫面像素）；occ = 膠囊清單 [ax,ay,az,ar,bx,by,bz,br] 或 null
+function renderHammer(w, h, pose, occ, bias, light, alpha) {
+  const r = renderer();
+  if (r.failed || !r.tex) return null;
+  const { gl, cv } = r;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
+  gl.depthMask(true);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  gl.disable(gl.CULL_FACE);
+  const view = [w, h, h * 6];
+  if (occ && occ.length) {
+    gl.useProgram(r.O);
+    gl.uniform3fv(r.ou.uView, view); gl.uniform1f(r.ou.uBias, bias);
+    gl.bindVertexArray(r.ovao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(occ), gl.DYNAMIC_DRAW);
+    gl.colorMask(false, false, false, false);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, occ.length / 8);
+    gl.colorMask(true, true, true, true);
+  }
+  const C = qCols(pose.q), s = pose.s;
+  const T = sub(pose.pos, mul(C[2], ZGRIP * s));
+  gl.useProgram(r.P);
+  gl.uniformMatrix4fv(r.u.uM, false, [...mul(C[0], s), 0, ...mul(C[1], s), 0, ...mul(C[2], s), 0, ...T, 1]);
+  gl.uniformMatrix3fv(r.u.uR, false, [...C[0], ...C[1], ...C[2]]);
+  gl.uniform3fv(r.u.uView, view);
+  gl.uniform3fv(r.u.uSky, light.sky); gl.uniform3fv(r.u.uGround, light.ground);
+  gl.uniform3fv(r.u.uKeyDir, [-0.45, -0.75, -0.6]); gl.uniform3fv(r.u.uKeyCol, light.key);
+  gl.uniform4fv(r.u.uGlow, light.glow); gl.uniform1f(r.u.uAlpha, alpha);
+  r.tex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+  gl.uniform1i(r.u.tBase, 0); gl.uniform1i(r.u.tMR, 1); gl.uniform1i(r.u.tNor, 2);
+  gl.bindVertexArray(r.vao);
+  gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_SHORT, 0);
+  gl.bindVertexArray(null);
+  return cv;
+}
+
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [0, 9], [9, 10], [10, 11], [11, 12], [0, 13], [13, 14], [14, 15], [15, 16], [0, 17], [17, 18], [18, 19], [19, 20], [5, 9], [9, 13], [13, 17], [1, 5]];
+
+export default {
+  name: 'mjolnir',
+  continuous: true,
+  blocksOthers: true, // 握著鎚子的時候不觸發別的（往下揮、張手都會被別的反應誤認）
+  description: '雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；握拳後張開手或手離開畫面＝鎚子掉下去',
+  params: {
+    size: '鎚子全長（幾個手掌長），預設 2.6',
+    maxLen: '鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到鎚頭跑出畫面），預設 0.62',
+    flyMs: '飛過來要多久（毫秒），預設 700',
+    strikeMs: '一次雷擊多久（毫秒），預設 1500',
+    dropMs: '放開後掉下去要多久（毫秒），預設 1000',
+    leadMs: '往前預測多久補偵測延遲（毫秒），預設 70',
+  },
+  duration(o, phase) {
+    if (phase === 'charge') return Infinity;
+    return o.dropMs ?? 1000;
+  },
+
+  draw(ctx, w, h, t, o, assets) {
+    const S = assets.state || (assets.state = {});
+    const now = assets.now ?? performance.now();
+    const dt = Math.min(0.1, S.last != null ? Math.max(0.001, (now - S.last) / 1000) : 1 / 30);
+    S.last = now;
+    const phase = assets.phase || 'charge';
+    const live = assets.live || {};
+    const flyMs = o.flyMs ?? 700;
+    renderer();
+
+    // ---- 環境光：畫面上半、下半的平均顏色（每 0.3 秒取一次）----
+    if (!S.samp) { S.samp = new OffscreenCanvas(4, 4); S.sctx = S.samp.getContext('2d', { willReadFrequently: true }); }
+    if (!S.sky || now - (S.sampAt ?? -1e9) > 300) {
+      S.sampAt = now;
+      try {
+        S.sctx.drawImage(ctx.canvas, 0, 0, 4, 4);
+        const d = S.sctx.getImageData(0, 0, 4, 4).data, avg = (r0) => { const c = [0, 0, 0]; for (let i = r0 * 16; i < r0 * 16 + 32; i += 4) for (let k = 0; k < 3; k++) c[k] += d[i + k] / 8 / 255; return c.map((v) => Math.pow(v, 2.2)); };
+        S.sky = avg(0); S.ground = avg(2);
+      } catch { S.sky ||= [0.35, 0.35, 0.38]; S.ground ||= [0.18, 0.16, 0.14]; }
+    }
+
+    // ---- 追手（One Euro 去抖＋往前預測）----
+    const hand = live.hands?.[0];
+    if (hand && hand !== S.lastHand) { S.lastHand = hand; track(S, hand.pts, now); }
+    const H = S.tr ? handPose(S, w, h, now, dt, o) : null;
+
+    // ---- 鎚子這一格的位置／角度 ----
+    const fresh = S.tr && now - S.tr.seen < 700;
+    let pose = null, occ = null, bias = 0, alpha = 1;
+    if (phase === 'charge') {
+      // 目標＝手裡；沒抓到手就用上次的位置（還沒抓過就畫面中間偏右）
+      const tgt = H ? { pos: H.grip, q: H.q, s: H.s } : (S.held || { pos: [w * 0.6, h * 0.5, 0], q: qFromCols([1, 0, 0], [0, 0, -1], [0, -1, 0]), s: h * 0.4 / LEN });
+      if (H) S.held = tgt;
+      if (t < flyMs) {
+        if (!S.from) {
+          const left = tgt.pos[0] > w / 2 ? 1 : -1; // 從手那一側的畫面外飛進來
+          S.from = [tgt.pos[0] > w / 2 ? w * 1.25 : -w * 0.25, Math.max(h * 0.2, tgt.pos[1] - h * 0.15), h * 2];
+          S.side = left;
+        }
+        const e = t / flyMs, ee = Math.pow(e, 1.25);
+        const mid = [(S.from[0] + tgt.pos[0]) / 2, Math.max(h * 0.18, Math.min(S.from[1], tgt.pos[1]) - h * 0.08), h * 0.8];
+        const pos = [0, 1, 2].map((i) => (1 - ee) * (1 - ee) * S.from[i] + 2 * (1 - ee) * ee * mid[i] + ee * ee * tgt.pos[i]);
+        const vel = [0, 1, 2].map((i) => 2 * (1 - ee) * (mid[i] - S.from[i]) + 2 * ee * (tgt.pos[i] - mid[i]));
+        // 頭朝前飛（握柄沿著飛行方向、鎚頭在前），一邊慢慢自轉；最後 35% 轉成握在手裡的角度
+        const Z = norm(vel), X0 = norm(cross([0, 0, 1], Z)), X = Math.hypot(...X0) > 0.1 ? X0 : [1, 0, 0];
+        const qFly = qMul(qFromCols(X, cross(Z, X), Z), qAxis([0, 0, 1], now * 0.006));
+        const q = qSlerp(qFly, tgt.q, smooth(e, 0.65, 1));
+        pose = { pos, q, s: tgt.s * (0.55 + 0.45 * ee), vel };
+        S.flyPos = pos;
+      } else {
+        if (!S.caught) { S.caught = now; assets.sfx?.('soundCatch', 'thunderCatch'); S.shakeAt = now; S.shakeAmp = 0.012; S.burstAt = now; }
+        // 握到的那一下：鎚子被往後帶一點再彈回（有重量）
+        const k = (now - S.caught) / 1000, rec = Math.exp(-k * 9) * Math.sin(k * 30) * 0.06;
+        const back = S.side ? [S.side * tgt.s * LEN * rec, -tgt.s * LEN * rec * 0.4, 0] : [0, 0, 0];
+        pose = { pos: add(tgt.pos, back), q: qMul(tgt.q, qAxis([0, 1, 0], rec * 2)), s: tgt.s };
+      }
+      if (H && fresh) {
+        occ = H.fist ? H.occ : null; // 手張開（掌心朝鏡頭）時握柄在掌心前面，不遮
+        bias = pose.s * 0.9 + H.palm * 0.05;
+      }
+      S.lastPose = pose; S.lastPoseAt = now;
+    } else {
+      // 掉下去：從最後的位置往下掉、翻轉、淡出
+      if (!S.drop) {
+        const p0 = S.lastPose || { pos: [w / 2, h / 2, 0], q: [0, 0, 0, 1], s: h * 0.4 / LEN };
+        S.drop = { p0, t0: now, vx: (Math.random() - 0.5) * h * 0.4, spin: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 2), ax: norm([Math.random() - 0.5, Math.random() - 0.5, 1]) };
+      }
+      const D = S.drop, k = (now - D.t0) / 1000;
+      pose = { pos: [D.p0.pos[0] + D.vx * k, D.p0.pos[1] - h * 0.25 * k + h * 2.6 * k * k, D.p0.pos[2]], q: qMul(qAxis(D.ax, D.spin * k * k), D.p0.q), s: D.p0.s };
+      alpha = 1 - smooth(t, (o.dropMs ?? 1000) * 0.7, o.dropMs ?? 1000);
+    }
+
+    // 鎚頭在畫面上的位置（閃電從這裡出來）
+    const C = qCols(pose.q);
+    const proj = (m) => add(pose.pos, mul(add(add(mul(C[0], m[0]), mul(C[1], m[1])), mul(C[2], m[2] - ZGRIP)), pose.s));
+    const head = proj(HEAD_C), headPts = HEAD_PTS.map(proj);
+    const headR = pose.s * 2.3;
+
+    // ---- 雷擊（握著時往下揮）----
+    const caught = phase === 'charge' && S.caught;
+    if (caught && live.strike && live.strike.id !== S.strikeId) {
+      S.strikeId = live.strike.id;
+      S.strike = { t0: now, sky: [head[0] + (Math.random() - 0.5) * w * 0.25, -h * 0.05], gen: -1 };
+      S.shakeAt = now; S.shakeAmp = 0.03;
+      assets.sfx?.('soundStrike', 'thunderStrike');
+    }
+    const strikeMs = o.strikeMs ?? 1500;
+    const st = S.strike && now - S.strike.t0 < strikeMs ? S.strike : null;
+    const sk = st ? (now - st.t0) : Infinity;
+    // 閃光節奏：0、110、240ms 各閃一下，之後慢慢暗下去
+    const pulse = st ? Math.max(...[0, 110, 240].map((p0, i) => (sk >= p0 ? Math.exp(-(sk - p0) / 70) * (i === 1 ? 0.75 : 1) : 0))) : 0;
+    const strikeK = st ? 1 - smooth(sk, 250, strikeMs) : 0;
+    // 握到那一下的電光
+    const burst = S.burstAt != null ? 1 - smooth(now - S.burstAt, 0, 700) : 0;
+    // 平常握著：每 1.2～3 秒竄一下電
+    if (caught && !st && now > (S.nextCrackle ?? 0)) { S.crackleAt = now; S.nextCrackle = now + 1200 + Math.random() * 1800; }
+    const crackle = S.crackleAt != null ? Math.max(0, 1 - (now - S.crackleAt) / 380) : 0;
+    const glowK = Math.max(strikeK * 0.9, burst * 0.8, crackle * 0.45, phase === 'charge' && t < flyMs ? 0.25 : 0) * alpha;
+
+    // ---- 1. 融進畫面：變暗偏藍（雷雨天）＋鎚子當光源 ----
+    const dark = Math.max(strikeK * 0.75, burst * 0.35, caught ? 0.12 : smooth(t, 0, flyMs) * 0.12) * (phase === 'charge' ? 1 : alpha);
+    ctx.save();
+    if (dark > 0.01) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(70,90,140,${0.6 * dark})`; ctx.fillRect(0, 0, w, h); }
+    const lit = Math.max(pulse * 1.2, burst * 0.8, crackle * 0.35) * alpha;
+    if (lit > 0.01) {
+      ctx.globalCompositeOperation = 'lighter';
+      const L = h * (0.5 + 0.6 * pulse);
+      const g = ctx.createRadialGradient(head[0], head[1], headR * 0.3, head[0], head[1], L);
+      g.addColorStop(0, `rgba(170,200,255,${0.32 * lit})`);
+      g.addColorStop(0.4, `rgba(90,130,255,${0.16 * lit})`);
+      g.addColorStop(1, 'rgba(40,60,200,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+
+    // ---- 2. 飛行中的風切殘影（光帶）----
+    if (phase === 'charge' && t < flyMs && pose.vel) {
+      const v = norm(pose.vel), a = smooth(t, 0, 120) * (1 - smooth(t, flyMs * 0.8, flyMs));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+      for (let i = 0; i < 7; i++) {
+        const p = headPts[(i * 3) % headPts.length], len = h * (0.12 + 0.05 * i % 3);
+        ctx.strokeStyle = `rgba(190,210,255,${0.16 * a})`; ctx.lineWidth = headR * 0.18;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] - v[0] * len, p[1] - v[1] * len); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ---- 3. 鎚子本體（3D）----
+    const light = {
+      sky: mul(S.sky, 1.5), ground: mul(S.ground, 1.2),
+      key: mul([1, 1, 1.05], 1.4 + 2.2 * Math.max(...S.sky)),
+      glow: [0.45, 0.65, 1.0, glowK * 0.9 + pulse * 0.6 * alpha],
+    };
+    const img = renderHammer(w, h, pose, occ, bias, light, alpha);
+    if (img) ctx.drawImage(img, 0, 0, w, h);
+
+    // ---- 4. 閃電（全部光）----
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // 鎚頭的電光暈
+    if (glowK > 0.02) {
+      const g = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], headR * 1.8);
+      g.addColorStop(0, `rgba(200,220,255,${0.35 * glowK})`);
+      g.addColorStop(0.5, `rgba(90,140,255,${0.18 * glowK})`);
+      g.addColorStop(1, 'rgba(40,80,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * 1.8, 0, TAU); ctx.fill();
+    }
+    // 鎚頭表面竄的電弧（每 55ms 換形狀）
+    const arcK = Math.max(crackle, burst, strikeK * 0.9, phase === 'charge' && t < flyMs ? 0.35 : 0) * alpha;
+    if (arcK > 0.03) {
+      const seed = Math.floor(now / 55);
+      if (S.arcSeed !== seed) {
+        S.arcSeed = seed;
+        const n = Math.round(2 + 6 * arcK);
+        S.arcs = Array.from({ length: n }, () => {
+          const i = Math.floor(Math.random() * headPts.length), a0 = headPts[i];
+          const out = norm(sub(a0, head)), reach = headR * (0.4 + Math.random() * (0.6 + 1.6 * Math.max(burst, strikeK)));
+          const ang = Math.atan2(out[1], out[0]) + (Math.random() - 0.5) * 1.6;
+          const toHead = Math.random() < 0.35; // 有些是在鎚頭兩點之間跳
+          const b = toHead ? headPts[Math.floor(Math.random() * headPts.length)] : [a0[0] + Math.cos(ang) * reach, a0[1] + Math.sin(ang) * reach];
+          return { pts: boltPath(a0[0], a0[1], b[0], b[1], 0.35, 4), show: Math.random() < 0.8 };
+        });
+      }
+      const lw = Math.max(1, headR * 0.018);
+      for (const a of S.arcs) if (a.show) drawBolt(ctx, a.pts, lw, arcK);
+    }
+    // 雷擊：天上劈到鎚頭、再從鎚頭分岔劈到地上
+    if (st) {
+      const gen = sk < 110 ? 0 : sk < 240 ? 1 : 2;
+      if (st.gen !== gen) {
+        st.gen = gen;
+        st.main = boltTree(st.sky[0] + (Math.random() - 0.5) * w * 0.05, st.sky[1], head[0], head[1], h, 4);
+        st.ground = Array.from({ length: 3 }, (_, i) => boltTree(head[0], head[1], head[0] + (i - 1) * w * (0.15 + Math.random() * 0.15) + (Math.random() - 0.5) * w * 0.08, h * 1.02, h, 2));
+      }
+      // 主幹跟著鎚頭（鎚子會動）：整棵樹的終點平移到現在的鎚頭
+      const fade = Math.max(pulse, strikeK * 0.35);
+      const lw = h * 0.0045;
+      const shiftMain = (p, k) => [p[0] + (head[0] - st.main.end[0]) * k, p[1] + (head[1] - st.main.end[1]) * k];
+      for (const br of st.main.branches) drawBolt(ctx, br.pts.map((p) => shiftMain(p, p[1] / Math.max(1, st.main.end[1]))), lw * br.w, fade * br.a);
+      const groundK = Math.max(pulse * 0.85, strikeK * 0.25) * smooth(sk, 20, 60);
+      for (const tr of st.ground) for (const br of tr.branches) drawBolt(ctx, br.pts.map((p) => [p[0] + head[0] - tr.start[0], p[1] + head[1] - tr.start[1]]), lw * 0.8 * br.w, groundK * br.a);
+      // 打到鎚頭的爆光
+      const g = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], headR * 3.2);
+      g.addColorStop(0, `rgba(255,255,255,${0.7 * pulse})`);
+      g.addColorStop(0.25, `rgba(160,200,255,${0.4 * Math.max(pulse, strikeK * 0.3)})`);
+      g.addColorStop(1, 'rgba(60,100,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * 3.2, 0, TAU); ctx.fill();
+    }
+    // 火花（握到、雷擊時從鎚頭噴出、往下掉）
+    S.sparks ||= [];
+    if ((burst > 0.7 || pulse > 0.6) && S.sparks.length < 160) {
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * TAU, sp = h * (0.3 + Math.random() * 0.9);
+        S.sparks.push({ x: head[0], y: head[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - h * 0.2, born: now, life: 300 + Math.random() * 500 });
+      }
+    }
+    S.sparks = S.sparks.filter((p) => now - p.born < p.life);
+    ctx.lineCap = 'round';
+    for (const p of S.sparks) {
+      p.vy += h * 2.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const k = 1 - (now - p.born) / p.life;
+      ctx.strokeStyle = `rgba(200,225,255,${0.8 * k})`; ctx.lineWidth = Math.max(1, h * 0.0025);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025); ctx.stroke();
+    }
+    ctx.restore();
+
+    // ---- 5. 閃白＋震動 ----
+    const flash = Math.max(pulse * 0.45, burst > 0.85 ? (burst - 0.85) * 2 : 0) * alpha;
+    if (flash > 0.01) { ctx.fillStyle = `rgba(215,228,255,${flash})`; ctx.fillRect(0, 0, w, h); }
+    if (S.shakeAt != null) {
+      const k = 1 - clamp01((now - S.shakeAt) / (S.shakeAmp > 0.02 ? 450 : 250));
+      if (k > 0) shake(ctx, w, h, S, h * S.shakeAmp * k * k);
+    }
+  },
+};
+
+// ---- 追手：關鍵點 One Euro 去抖 ＋ 速度 ----
+function track(S, pts, now) {
+  const tr = S.tr;
+  if (!tr || now - tr.seen > 600) { S.tr = { tgt: Float32Array.from(pts), vel: new Float32Array(63), seen: now, spd: 0 }; return; }
+  const gap = Math.max(0.01, (now - tr.seen) / 1000);
+  const spd = Math.hypot(pts[27] - tr.tgt[27], pts[28] - tr.tgt[28]) / gap;
+  tr.spd = tr.spd * 0.5 + spd * 0.5;
+  const f = new Float32Array(63);
+  for (let i = 0; i < 63; i++) {
+    const cut = (i % 3 === 2 ? 0.6 : 1.3) + 14 * tr.spd;
+    const al = 1 / (1 + 1 / (2 * Math.PI * cut * gap));
+    f[i] = tr.tgt[i] + (pts[i] - tr.tgt[i]) * al;
+  }
+  if (gap < 0.3) for (let i = 0; i < 63; i++) tr.vel[i] = tr.vel[i] * 0.5 + ((f[i] - tr.tgt[i]) / gap) * 0.5;
+  else tr.vel.fill(0);
+  tr.tgt = f; tr.seen = now;
+}
+
+// 手的座標系、握點、看不見的手（膠囊）
+function handPose(S, w, h, now, dt, o) {
+  const tr = S.tr, age = now - tr.seen;
+  const ahead = (Math.min(age + (o.leadMs ?? 70), 150) / 1000) * smooth(tr.spd, 0.1, 0.45);
+  const P = (i) => [(tr.tgt[i * 3] + tr.vel[i * 3] * ahead) * w, (tr.tgt[i * 3 + 1] + tr.vel[i * 3 + 1] * ahead) * h, (tr.tgt[i * 3 + 2] + tr.vel[i * 3 + 2] * ahead) * w];
+  const pts = Array.from({ length: 21 }, (_, i) => P(i));
+  const palm = Math.hypot(...sub(pts[9], pts[0])) || h * 0.1;
+  const U = norm(sub(pts[5], pts[17]));
+  let F = sub(pts[9], pts[0]); F = norm(sub(F, mul(U, dot(F, U))));
+  const N = cross(U, F);
+  // 握拳：至少三隻手指的指尖比第二指節離手腕近（有遲滯，不會一直切換）
+  const d2 = (a, b) => Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
+  const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, p]) => d2(t, 0) < d2(p, 0) * (S.fist ? 1.12 : 1.0)).length;
+  S.fist = curled >= 3;
+  const mcp = [5, 9, 13, 17].reduce((a, i) => add(a, mul(pts[i], 0.25)), [0, 0, 0]);
+  const pip = [6, 10, 14, 18].reduce((a, i) => add(a, mul(pts[i], 0.25)), [0, 0, 0]);
+  const gripT = S.fist ? lerp3(mcp, pip, 0.5) : lerp3(mcp, pts[0], 0.3);
+  const qT = qFromCols(F, N, U);
+  // 位置、角度、大小再平滑一點（手的關鍵點每格都會小抖）
+  const k = 1 - Math.exp(-dt / 0.035);
+  S.grip = S.grip ? lerp3(S.grip, gripT, k) : gripT;
+  S.q = S.q ? qSlerp(S.q, qT, k) : qT;
+  S.palm = S.palm ? S.palm + (palm - S.palm) * k : palm;
+  const occ = [];
+  for (const [a, b] of BONES) {
+    const r = S.palm * (a === 0 || b - a === 4 ? 0.2 : a <= 4 && b <= 4 ? 0.13 : 0.11);
+    occ.push(...pts[a], r, ...pts[b], r);
+  }
+  return { grip: S.grip, q: S.q, s: Math.min(S.palm * (o.size ?? 2.6), h * (o.maxLen ?? 0.62)) / LEN, fist: S.fist, occ, palm: S.palm };
+}
+
+// ---- 閃電形狀 ----
+// 中點位移：每一層把每段從中間往旁邊推一點，越細的層推越少
+function boltPath(x0, y0, x1, y1, rough, depth) {
+  let pts = [[x0, y0], [x1, y1]];
+  let disp = Math.hypot(x1 - x0, y1 - y0) * rough;
+  for (let d = 0; d < depth; d++) {
+    const np = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const off = (Math.random() * 2 - 1) * disp;
+      np.push([(a[0] + b[0]) / 2 - (dy / l) * off, (a[1] + b[1]) / 2 + (dx / l) * off], b);
+    }
+    pts = np; disp *= 0.55;
+  }
+  return pts;
+}
+// 主幹＋分岔（分岔再分岔一次），分岔比較細、比較淡
+function boltTree(x0, y0, x1, y1, h, nBranch) {
+  const main = boltPath(x0, y0, x1, y1, 0.18, 7);
+  const branches = [{ pts: main, w: 1, a: 1 }];
+  const grow = (from, n, w, a, lvl) => {
+    for (let i = 0; i < n; i++) {
+      const j = 2 + Math.floor(Math.random() * (from.length * 0.75));
+      const p = from[j], q = from[Math.min(from.length - 1, j + 1)];
+      const ang = Math.atan2(q[1] - p[1], q[0] - p[0]) + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.6);
+      const L = h * (0.08 + Math.random() * 0.2) * (lvl ? 0.5 : 1);
+      const pts = boltPath(p[0], p[1], p[0] + Math.cos(ang) * L, p[1] + Math.sin(ang) * L, 0.3, 5);
+      branches.push({ pts, w, a });
+      if (!lvl) grow(pts, 1 + Math.floor(Math.random() * 2), w * 0.5, a * 0.6, 1);
+    }
+  };
+  grow(main, nBranch, 0.5, 0.65, 0);
+  return { branches, start: [x0, y0], end: [x1, y1] };
+}
+// 發光的線：同一條路徑畫四次（很粗很淡的藍 → 粗藍 → 亮藍白 → 細白芯）
+function drawBolt(ctx, pts, width, a) {
+  if (a <= 0.01 || pts.length < 2) return;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const pass = (lw, c, al) => {
+    ctx.strokeStyle = `rgba(${c},${al})`; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  };
+  pass(width * 9, '60,100,255', 0.06 * a);
+  pass(width * 3.5, '90,140,255', 0.22 * a);
+  pass(width * 1.6, '170,205,255', 0.5 * a);
+  pass(width * 0.6, '245,250,255', 0.95 * a);
+}
+
+function shake(ctx, w, h, S, amp) {
+  if (amp < 0.5) return;
+  if (!S.buf || S.buf.width !== w || S.buf.height !== h) { S.buf = new OffscreenCanvas(w, h); S.bctx = S.buf.getContext('2d'); }
+  S.bctx.globalCompositeOperation = 'copy';
+  S.bctx.drawImage(ctx.canvas, 0, 0);
+  const dx = (Math.random() * 2 - 1) * amp, dy = (Math.random() * 2 - 1) * amp;
+  const z = 1 + (2 * amp) / Math.min(w, h);
+  ctx.drawImage(S.buf, dx - (w * (z - 1)) / 2, dy - (h * (z - 1)) / 2, w * z, h * z);
+}

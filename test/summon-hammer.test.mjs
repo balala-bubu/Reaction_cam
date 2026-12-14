@@ -1,0 +1,75 @@
+// 雷神之鎚觸發器（合成關鍵點）：正面張開手掌停 2 秒＝召喚；握著往下揮＝雷擊；握拳後張開＝放開
+// 用法：node test/summon-hammer.test.mjs
+import summonHammer from '../src/detectors/summon-hammer.js';
+
+let fail = 0;
+const check = (name, ok, v) => { if (!ok) fail++; console.log(`${ok ? '✓' : '✗'} ${name.padEnd(24)} ${v}`); };
+function face() {
+  const pts = new Float32Array(478 * 3);
+  for (const [i, [x, y]] of Object.entries({ 10: [0.4, 0.3], 152: [0.4, 0.55] })) { pts[i * 3] = x; pts[i * 3 + 1] = y; }
+  return { pts, blend: {} };
+}
+// 手腕在 (x, y)，手指朝上；open＝四指伸直，否則握拳
+function hand(x, y, open = true, s = 0.1) {
+  const pts = new Float32Array(63);
+  const set = (i, px, py) => { pts[i * 3] = px; pts[i * 3 + 1] = py; };
+  const P = (along, side) => [x + side * s, y - along * s];
+  set(0, ...P(0, 0));
+  [[5, 0.3], [9, 0.1], [13, -0.1], [17, -0.3]].forEach(([b, side]) => {
+    set(b, ...P(1, side));
+    set(b + 1, ...P(open ? 1.35 : 1.3, side));
+    set(b + 2, ...P(open ? 1.65 : 1.05, side));
+    set(b + 3, ...P(open ? 1.9 : 0.85, side));
+  });
+  for (let i = 1; i <= 4; i++) set(i, ...P(0.3 + i * 0.1, 0.45));
+  return { pts, side: 'Right' };
+}
+const fr = (hands) => ({ face: face(), aspect: 1, hands });
+
+// 1. 伸手張開停 2.1 秒 → 召喚
+let d = summonHammer.create(), r;
+for (let t = 0; t <= 2100; t += 70) r = d.update(fr([hand(0.8, 0.6)]), t);
+check('張手停 2 秒＝召喚', r.score === 1, r.score);
+// 只停 1 秒還不會
+d = summonHammer.create();
+for (let t = 0; t <= 1000; t += 70) r = d.update(fr([hand(0.8, 0.6)]), t);
+check('只停 1 秒還沒', r.score < 0.6, r.score.toFixed(2));
+// 手放在臉旁邊不算
+d = summonHammer.create();
+for (let t = 0; t <= 2500; t += 70) r = d.update(fr([hand(0.45, 0.55)]), t);
+check('手在臉旁不算', r.score < 0.6, r.score.toFixed(2));
+// 握拳不算
+d = summonHammer.create();
+for (let t = 0; t <= 2500; t += 70) r = d.update(fr([hand(0.8, 0.6, false)]), t);
+check('握拳不算', r.score < 0.6, r.score.toFixed(2));
+// 兩隻手都張開伸出去不算
+d = summonHammer.create();
+for (let t = 0; t <= 2500; t += 70) r = d.update(fr([hand(0.8, 0.6), hand(0.05, 0.6)]), t);
+check('兩手都伸出去不算', r.score < 0.6, r.score.toFixed(2));
+
+// 2. 召喚後握拳，往下揮 → 雷擊
+d = summonHammer.create();
+let t = 0;
+for (; t <= 2100; t += 70) d.update(fr([hand(0.8, 0.6)]), t);
+for (const y of [0.6, 0.6, 0.6, 0.6]) { t += 70; r = d.update(fr([hand(0.8, y, false)]), t); }
+check('握拳不動沒雷擊', r.score === 1 && !r.info.strike, `${r.score} ${!!r.info.strike}`);
+for (const y of [0.65, 0.78, 0.92]) { t += 70; r = d.update(fr([hand(0.8, y, false)]), t); }
+check('往下揮＝雷擊', r.info.strike?.id === 1, JSON.stringify(r.info.strike?.id));
+// 慢慢往下移不算
+d = summonHammer.create(); t = 0;
+for (; t <= 2100; t += 70) d.update(fr([hand(0.8, 0.4)]), t);
+let any = false;
+for (let k = 0; k < 30; k++) { t += 70; r = d.update(fr([hand(0.8, 0.4 + k * 0.01, false)]), t); any ||= !!r.info.strike; }
+check('慢慢往下不算', !any, any);
+// 3. 握拳後張開停 0.5 秒 → 放開
+let pushed = false;
+for (let k = 0; k < 10; k++) { t += 70; r = d.update(fr([hand(0.8, 0.7)]), t); pushed ||= r.info.push; }
+check('握拳後張開＝放開', pushed, pushed);
+// 4. 手不見 → 分數掉下去
+d = summonHammer.create(); t = 0;
+for (; t <= 2100; t += 70) d.update(fr([hand(0.8, 0.6)]), t);
+for (let k = 0; k < 12; k++) { t += 70; r = d.update(fr([]), t); }
+check('手不見＝結束', r.score === 0, r.score);
+
+if (fail) { console.log(`\n${fail} 項失敗`); process.exit(1); }
+console.log('\n全部通過');

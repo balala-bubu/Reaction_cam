@@ -22,14 +22,14 @@ const engine = () => app()?.engine;
 // ---------- 類別 ----------
 const CATS = [
   { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
-  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
+  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
   { id: 'person', sub: '人物', name: '特效', ids: ['snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
   { id: 'custom', sub: '我的', name: '自訂', ids: [] },
 ];
 // 新增的內建反應沒寫進上面的話，放到「動作特效」
 for (const r of reactions) if (!CATS.some((c) => c.ids.includes(r.id))) CATS[1].ids.push(r.id);
 const ICON = { 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
-  kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
+  kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', mjolnir: '🔨', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
   'snap-vanish': '🫰', 'teleport-vanish': '✨', 'head-bonk': '🔨', 'shadow-clone': '👥' };
 
 let S = null;          // 目前設定（chrome.storage）
@@ -553,6 +553,13 @@ function showVolume(v) {
   r.style.setProperty('--p', (v / Number(r.max)) * 100 + '%');
   $('vol-txt').textContent = Math.round(v * 100) + '%';
 }
+// 0.15.0 畫面亮度：只調試鏡頁顯示（CSS filter），傳出去的畫面不變
+function showBrightness(v) {
+  const r = $('bri'); r.value = v;
+  r.style.setProperty('--p', ((v - Number(r.min)) / (Number(r.max) - Number(r.min))) * 100 + '%');
+  $('bri-txt').textContent = Math.round(v * 100) + '%';
+  $('v').style.filter = Math.abs(v - 1) < 0.001 ? '' : `brightness(${v})`;
+}
 function syncControls() {
   const on = !!camStream, cam = $('cam');
   cam.classList.toggle('off', !on); cam.classList.toggle('on', on);
@@ -568,12 +575,14 @@ $('plate').onclick = () => shootPlate();
 $('mir').onclick = () => { const on = !S.mirror; setMirror(on); save((s) => { s.mirror = on; }); };
 $('vol').oninput = () => showVolume(Number($('vol').value));
 $('vol').onchange = () => { const v = Number($('vol').value); save((s) => { s.sfxVolume = v; }); };
+$('bri').oninput = () => showBrightness(Number($('bri').value));
+$('bri').onchange = () => { const v = Number($('bri').value); save((s) => { s.previewBrightness = v; }); };
 syncControls();
 
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {
   S = mergeSettings(res[STORAGE_KEY]);
-  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1);
+  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1); showBrightness(S.previewBrightness ?? 1.15);
   await refreshShown();
   renderCats();
   renderSaveBar();
@@ -584,7 +593,7 @@ chrome.storage.onChanged.addListener(async (ch, area) => {
   if (area !== 'local' || !ch[STORAGE_KEY]) return;
   if (selfSave > 0) { selfSave--; return; }
   S = mergeSettings(ch[STORAGE_KEY].newValue);
-  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1);
+  setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1); showBrightness(S.previewBrightness ?? 1.15);
   await refreshShown();
   if (!openId) renderGrid();
 });

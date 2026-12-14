@@ -187,3 +187,11 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 畫面下方 `.controls`：開關鏡頭（`closeCam()` 真的停掉軌道、清 engine.pipelines 給膠囊判斷）、鏡像、音效音量拉桿（sfxVolume）；狀態選單裡的鏡像／音量已拿掉。
 - 0.14.5：擴充 icon／分頁小圖示（`extension/icons/icon-16/32/48/128.png`，藍底白相機＋笑臉鏡頭；48 以下拿掉觀景窗，16 只留鏡頭），manifest `icons`＋`action.default_icon`，三個頁面加 favicon。「拍背景」從狀態選單移到控制列鏡像旁邊（`#plate`，鏡頭沒開時 disabled）。
 - 0.14.6：控制列統一＝平常白底、開著（鏡頭、鏡像）或倒數中（拍背景）才變藍，不用珊瑚色；畫面中間的「開啟攝影機」只在第一次出現（或開失敗時），之後開關都用控制列。
+
+## 0.15.0：雷神之鎚（3D 模型）＋試鏡頁亮度
+- 反應 `mjolnir`（asset 雷神之鎚，priority 2）＝`summonHammer`（fastHands；正面張開手掌、離臉 ≥0.9 臉長、只有一隻手，停 hold 2000ms——**維持時間在觸發器裡算**，等待中分數 0.5×進度；之後追同一隻手分數 1；握著 0.35 秒往下 ≥ swing 1.3 掌＝info.strike {id}；看過握拳後張開 450ms＝info.push 放開；手不見 600ms＝0）× 效果 `mjolnir`（continuous、blocksOthers）。測試 `node test/summon-hammer.test.mjs`。
+- 效果用使用者給的 GLB（Sketchfab「Mjolnir」by TheDevilsEye，CC-BY-4.0，README 有註明）：`effects/mjolnir-model.js` 是轉出來的頂點／索引＋512 JPEG 貼圖（base64，貼圖用 createImageBitmap(Blob) 解碼，不經過網址＝不受 Meet CSP 影響）。WebGL2 畫在 OffscreenCanvas 再 drawImage 回來（模組共用一個 renderer）。
+- 握在手裡：手座標系 U＝17→5（握柄、鎚頭在食指那邊）、F＝0→9、握點＝指根和第二指節中間；**遮擋＝用手部關鍵點畫看不見的膠囊（只寫深度，片段著色器算膠囊深度）**，握拳時深度往鏡頭推 bias（≈握柄半徑×2），握柄一定藏在拳頭裡；手張開（掌心朝鏡頭）不遮。大小＝min(2.6 掌, 0.62h)（手靠近鏡頭時鎚頭才不會跑出畫面）。
+- 閃電照死亡球路線（lighter 四層描線、畫面變暗偏藍、鎚頭當光源、閃白、震動）；雷擊＝天上主幹劈到鎚頭（終點跟著鎚頭）＋往下三道分岔劈到地上，0／110／240ms 三次閃光。新內建音 hammerWhoosh／thunderCatch／thunderStrike。
+- 逐格預覽 `test/mjolnir_offline.html`（window.shot(背景圖, 手部關鍵點, {fist, tEnd, strikeAt, drop})；**先 draw 一次再等 400ms 讓貼圖載入**，不然整支鎚子不見）。使用者照片裡手掌側對鏡頭、手指平伸的 2 張手部模型抓不到 → 使用者決定用「正面張開」。**待使用者實測**：伸手時抓不抓得到、往下揮靈敏度、真實握拳時遮擋邊緣。
+- 試鏡頁控制列加「亮度」拉桿（`previewBrightness`，預設 1.15，CSS filter 只改試鏡頁顯示，Meet 畫面不變）。

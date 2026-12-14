@@ -11,6 +11,7 @@ export function defaultSettings() {
     mixAudio: true,     // 把音效混進麥克風，讓會議裡的人也聽到
     sfxVolume: 1,       // 0.12.5 音效總音量（別人聽到的、自己聽到的都會跟著變；1 = 原本大小）
     mirror: false,      // 0.12.5 試鏡頁畫面鏡像顯示（只改顯示，傳出去的畫面不變）
+    previewBrightness: 1.15, // 0.15.0 試鏡頁畫面亮度（只改試鏡頁的顯示，傳到 Meet 的畫面不變；使用者說試鏡畫面有點暗）
     monitorVolume: 0.6, // 自己喇叭聽到的音效音量（0 = 只給別人聽）
     holdMs: 250,        // 動作要維持多久才觸發（毫秒）；太容易誤觸就調高
     reactions: {},

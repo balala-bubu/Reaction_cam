@@ -325,6 +325,61 @@ export const builtinSounds = {
     }
     return buf;
   },
+  // 雷神之鎚飛過來：「呼——嗚」：越來越近的風切（帶通噪聲往上掃、越來越大聲）＋低沉的嗡嗡聲，0.75 秒
+  hammerWhoosh(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 0.75);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let y1 = 0, y2 = 0, ph = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, k = t / 0.75;
+      const f = 300 + 1500 * k * k, w = (2 * Math.PI * f) / sr, q = 0.93;
+      const y = (Math.random() * 2 - 1) * (1 - q) * 2 + 2 * q * Math.cos(w) * y1 - q * q * y2; y2 = y1; y1 = y;
+      const env = Math.pow(k, 1.6) * (k > 0.92 ? (1 - k) / 0.08 : 1);
+      ph += (2 * Math.PI * (55 + 40 * k)) / sr;
+      d[i] = Math.tanh((y * 3.5 + Math.sin(ph) * 0.35) * env * 1.4) * 0.8;
+    }
+    return buf;
+  },
+  // 鎚子握到手上：「咚」的重擊＋一陣電流劈啪聲，0.9 秒
+  thunderCatch(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 0.9);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let ph = 0, hp = 0, prev = 0, crack = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      ph += (2 * Math.PI * (48 + 70 * Math.exp(-t * 18))) / sr;
+      const thump = Math.sin(ph) * Math.exp(-t * 6) * 1.2;
+      const n = Math.random() * 2 - 1; hp = 0.85 * (hp + n - prev); prev = n;
+      if (Math.random() < 0.0035 * Math.exp(-t * 3)) crack = 1; // 一下一下的電流爆裂
+      crack *= 0.993;
+      const zap = hp * (crack * 0.9 + 0.25 * Math.exp(-t * 25)) * Math.exp(-t * 2.5);
+      d[i] = Math.tanh((thump + zap * 1.4) * 1.5) * 0.85;
+    }
+    return buf;
+  },
+  // 雷擊：「啪喀——轟隆隆」：極短的爆裂（白噪聲）＋劈啪聲＋低頻滾動的雷聲，2.6 秒
+  thunderStrike(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 2.6);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let lp = 0, lp2 = 0, hp = 0, prev = 0, crack = 0, ph = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, n = Math.random() * 2 - 1;
+      const snap = n * Math.exp(-t * 45) * 1.6;
+      hp = 0.8 * (hp + n - prev); prev = n;
+      if (Math.random() < 0.004 * Math.exp(-t * 4)) crack = 1;
+      crack *= 0.994;
+      const crackle = hp * crack * Math.exp(-t * 3) * 1.1;
+      lp += (n - lp) * 0.02; lp2 += (lp - lp2) * 0.05; // 低頻的隆隆聲
+      const roll = lp2 * 26 * Math.min(1, t / 0.06) * Math.exp(-t * 1.3) * (0.7 + 0.3 * Math.sin(t * 9 + Math.sin(t * 3) * 2));
+      ph += (2 * Math.PI * (40 + 30 * Math.exp(-t * 8))) / sr;
+      const body = Math.sin(ph) * Math.exp(-t * 3) * 0.6;
+      d[i] = Math.tanh((snap + crackle + roll + body) * 1.3) * 0.9;
+    }
+    return buf;
+  },
 };
 
 // 金屬聲：摩擦噪聲（共振頻率掃過）＋不和諧泛音（像刀刃震動）
