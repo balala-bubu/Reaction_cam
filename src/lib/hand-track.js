@@ -43,3 +43,20 @@ export function track(S, pts, now, sampleAt = now) {
   tr.sampleAt = sampleAt;
 }
 
+
+// 同一觀測只濾波一次。快照不與下一幀更新中的緩衝區共用記憶體。
+const samples = new WeakMap();
+export function prepareHand(state, hand, now) {
+  track(state, hand.pts, now, hand.sampleAt);
+  const tr = state.tr;
+  if (!tr) return null;
+  const result = { ...tr, tgt: tr.tgt.slice(), vel: tr.vel.slice() };
+  samples.set(hand, result);
+  return result;
+}
+
+export function followHand(state, hand, now) {
+  const sample = samples.get(hand);
+  if (sample) state.tr = sample;
+  else track(state, hand.pts, now, hand.sampleAt);
+}

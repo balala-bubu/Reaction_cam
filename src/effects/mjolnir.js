@@ -1,4 +1,4 @@
-import { track } from '../lib/hand-track.js';
+import { track, followHand } from '../lib/hand-track.js';
 export { track };
 // 效果：雷神之鎚（持續型 continuous）。觸發器見 detectors/summon-hammer.js
 // 鎚子是使用者提供的 3D 模型（mjolnir-model.js，CC-BY-4.0 TheDevilsEye），用 WebGL 在 OffscreenCanvas 上畫好再貼回畫面：
@@ -249,7 +249,7 @@ export default {
 
     // ---- 追手（自適應去抖＋往前預測）----
     const hand = live.hands?.[0];
-    if (hand && hand !== S.lastHand) { S.lastHand = hand; track(S, hand.pts, now, hand.sampleAt); }
+    if (hand && hand !== S.lastHand) { S.lastHand = hand; followHand(S, hand, now); }
     const H = S.tr ? handPose(S, w, h, now, dt, o) : null;
 
     // ---- 鎚子這一格的位置／角度 ----

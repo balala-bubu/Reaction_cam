@@ -1,3 +1,4 @@
+import { drawAxes } from './axes.js';
 import { h } from '../lib/dom.js';
 import { snapshot, validateClip, analyze } from '../lib/motion-clip.js';
 import { drawJoints } from './skeleton.js';
@@ -28,6 +29,7 @@ export function motionLab(engine, video, settings) {
     if (canvas.height !== height) canvas.height = height;
     ctx.fillStyle = '#101b2a'; ctx.fillRect(0, 0, w, height);
     drawJoints(ctx, f, w, height);
+    if (engine.previewAxes) drawAxes(ctx, r.anchors, height);
     if (reset || !r.active || !state) { state = {}; origin = f.t; }
     if (r.active) claws.draw(ctx, w, height, reset ? 250 : f.t - origin, settings()?.reactions?.claws || {}, {
       state, now: f.t, phase: 'charge', live: f,

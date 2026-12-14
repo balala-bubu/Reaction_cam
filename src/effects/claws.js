@@ -1,4 +1,4 @@
-import { track } from '../lib/hand-track.js';
+import { followHand } from '../lib/hand-track.js';
 // 效果：金屬爪（持續型，continuous: true）。觸發器見 detectors/claw-flick.js
 // 引擎階段：charge＝爪子伸出來、一直黏在手上（觸發器 armed 時分數一直 1）；再甩一下 info.push → fire＝收回；
 //   面板測試按鈕直接開始時，觸發器沒 armed → graceMs 後 cancel（也是收回）。
@@ -320,7 +320,7 @@ function ingest(tracks, hands, now, a) {
       tracks.push(best);
     }
     used.add(best);
-    track(best.filter, hd.pts, now, hd.sampleAt);
+    followHand(best.filter, hd, now);
     const f = best.filter.tr;
     if (!f) { tracks.splice(tracks.indexOf(best), 1); continue; }
     if (f.seen === best.seen) continue;

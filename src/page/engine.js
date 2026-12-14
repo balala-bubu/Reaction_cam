@@ -1,5 +1,6 @@
 // 引擎：把偵測結果交給每個反應的觸發器，判斷維持時間與冷卻，觸發效果與音效。
 // 這個檔案跟具體反應無關；新增反應不需要改這裡。
+import { Tracking3D } from '../lib/tracking-3d.js';
 import reactions from '../reactions/index.js';
 import { detectors } from '../detectors/index.js';
 import { effects } from '../effects/index.js';
@@ -22,6 +23,8 @@ export class Engine {
     this.assets = {};   // 反應id → { image: ImageBitmap, sound: AudioBuffer }
     this._cache = new Map();
     this.lastDetectionAt = null;
+    this.tracking = new Tracking3D();
+    this.previewAxes = false;
     this.lastFrame = null;
     this.scene = new Scene(); // 人像遮罩＋背景（響指消失用）
     this.listeners = new Set(); // 0.12.0：每次偵測完通知（試鏡頁錄自訂動作用）
@@ -68,6 +71,7 @@ export class Engine {
   // 'fast'＝手部模型每次偵測都跑（0.9.6：開槍這種靠手腕一甩的觸發器，隔一次才跑會慢 0.1 秒、連發不順）
   needsHands() {
     if (this.force?.hands) return 'fast';
+    if (this.previewAxes) return 'fast';
     const on = this.states.filter((st) => st.needs.has('hands') && this.cfg(st.r.id).enabled !== false);
     if (!on.length) return false;
     return on.some((st) => st.det.fastHands) ? 'fast' : true;
@@ -75,7 +79,7 @@ export class Engine {
 
   // 身體姿勢（手肘）：有啟用的反應需要才跑
   needsPose() {
-    if (this.armorPreview || this.force?.pose) return true;
+    if (this.armorPreview || this.previewAxes || this.force?.pose) return true;
     return this.states.some((st) => st.needs.has('pose') && this.cfg(st.r.id).enabled !== false);
   }
 
@@ -96,6 +100,7 @@ export class Engine {
   async applySettings(s) {
     this.settings = s;
     this.enabled = s.enabled !== false;
+    if (!this.enabled) this.tracking.reset();
     this._syncCustom(s.custom || []);
     for (const st of this.states) {
       if (this.enabled && this.cfg(st.r.id).enabled !== false) continue;
@@ -162,6 +167,7 @@ export class Engine {
     if (frame.seg) this.scene.setMask(frame.seg, now, !!frame.face);
     frame.audio = this.mixer.clicks || null;
     if (!this.enabled) { this._notify(frame, now); return; }
+    frame.anchors = this.tracking.update(frame, now);
     // 只累計連續收到的辨識結果，避免頁面卡頓期間也算作維持動作。
     const gap = this.lastDetectionAt == null ? 0 : now - this.lastDetectionAt;
     this.lastDetectionAt = now;
@@ -350,7 +356,7 @@ export class Engine {
       const view = r.effect.image ? this.cfg(r.id)[r.effect.image + 'View'] : null; // 設定頁調的顯示範圍
       try {
         fx.draw(ctx, w, h, now - a.start, { ...(r.effect.params || {}), view, soundMs: a.soundMs || 0 },
-          { image: r.effect.image ? assets[r.effect.image] : null, frame: this.lastFrame, scene: this.scene, state: a.state, phase: a.phase, live: a.live, now,
+          { image: r.effect.image ? assets[r.effect.image] : null, frame: this.lastFrame, anchors: this.lastFrame?.anchors, scene: this.scene, state: a.state, phase: a.phase, live: a.live, now,
             sfx: (key, fb) => this._sfx(r, key, fb) });
       } catch (e) {
         // 特效出錯不能拖垮攝影機：記下來、結束這個效果
