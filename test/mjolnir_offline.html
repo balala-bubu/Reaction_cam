@@ -28,8 +28,8 @@ window.shot = async (bgUrl, pts, { fist = false, tEnd = 1000, strikeAt = null, b
   for (let t = 0; t <= total; t += 33) {
     now += 33;
     if (Math.round(t / 33) % 2 === 0) live.hands = [{ pts: hp.map((v) => v + (Math.random() - 0.5) * 0.002) }]; // 偵測約 15 次／秒，帶一點雜訊
-    if (strikeAt != null && t >= strikeAt) { live.strike = { id: 1, big }; live.charged = false; }
-    else if (chargeAt != null && t >= chargeAt) live.charged = true;
+    if (strikeAt != null && t >= strikeAt) { live.strike = { id: 1, big, power: big ? 1 : 0 }; live.charged = false; }
+    else if (chargeAt != null && t >= chargeAt) { live.charged = true; live.chargeMs = t - chargeAt; }
     live.spinning = spinFrom != null && t >= spinFrom && (throwAt == null || t < throwAt);
     if (throwAt != null && t >= throwAt) live.throw = { id: 1 };
     ctx.drawImage(bg, 0, 0, W, H);

@@ -9,7 +9,7 @@ export default {
   priority: 2,
   trigger: {
     detector: 'summonHammer',
-    params: { hold: 2000, swing: 1.3, gap: 900 },
+    params: { hold: 2000, swing: 0.9, gap: 900, chargeHold: 1200 },
     holdMs: 0,
     cooldownMs: 1200,
   },
@@ -22,7 +22,7 @@ export default {
   settings: [
     { key: 'threshold', label: '靈敏度門檻（等滿 2 秒才會到 1，一般不用調）', type: 'range', min: 0.6, max: 1, step: 0.05, default: 0.9 },
     { key: 'hold', label: '手掌要張開停多久才召喚（毫秒）', type: 'range', min: 800, max: 4000, step: 100, default: 2000 },
-    { key: 'swing', label: '雷擊：往下揮多遠才算（幾個手掌長；越小越容易）', type: 'range', min: 0.6, max: 2.5, step: 0.1, default: 1.3 },
+    { key: 'swing', label: '雷擊：往下揮多遠才算（幾個手掌長；越小越容易）', type: 'range', min: 0.5, max: 2.5, step: 0.1, default: 0.9 },
     { key: 'sound', label: '鎚子飛過來的音效（可不上傳，會用內建的風切聲）', type: 'audio', default: null },
     { key: 'soundCatch', label: '握住鎚子的音效（可不上傳，會用內建的「咚＋電流」）', type: 'audio', default: null, assetName: '雷神之鎚握住' },
     { key: 'soundStrike', label: '雷擊的音效（可不上傳，會用內建的雷聲）', type: 'audio', default: null, assetName: '雷神之鎚雷擊' },

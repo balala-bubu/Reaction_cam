@@ -327,8 +327,8 @@ export default {
     if (caught && live.strike && live.strike.id !== S.strikeId) {
       S.strikeId = live.strike.id;
       const big = !!live.strike.big;
-      S.strike = { t0: now, big, sky: [head[0] + (Math.random() - 0.5) * w * 0.25, -h * 0.05], gen: -1 };
-      S.shakeAt = now; S.shakeAmp = big ? 0.055 : 0.03;
+      S.strike = { t0: now, big, power: Math.max(live.strike.power ?? 0, S.storm ?? 0), sky: [head[0] + (Math.random() - 0.5) * w * 0.25, -h * 0.05], gen: -1 };
+      S.shakeAt = now; S.shakeAmp = big ? 0.06 + 0.03 * (live.strike.power ?? 0) : 0.035;
       S.chargeK = 0;
       assets.sfx?.('soundStrike', 'thunderStrike');
     }
@@ -341,11 +341,15 @@ export default {
     if (chargeOn && !(S.chargeK > 0)) assets.sfx?.('soundCharge', 'thunderCharge');
     S.chargeK = clamp01((S.chargeK ?? 0) + (chargeOn ? dt / 0.5 : -dt / 0.3));
     const chK = S.chargeK * alpha;
+    // 0.17.1 雷雨：集雷後舉越久，畫面越黑、滿天往下打雷、火花亂噴（3.5 秒到最強）
+    const stormT = chargeOn ? smooth(live.chargeMs ?? 0, 0, 3500) : 0;
+    S.storm = (S.storm ?? 0) + (stormT - (S.storm ?? 0)) * Math.min(1, dt * (stormT > (S.storm ?? 0) ? 2.5 : 4));
+    const storm = S.storm * alpha;
     const chFlick = chK > 0 ? 0.65 + 0.35 * Math.sin(now * 0.05) * Math.sin(now * 0.031 + 1) : 0;
     // 丟出去砸到鏡頭的那一下
     const imp = S.impactAt != null ? now - S.impactAt : Infinity;
     const impK = imp < 1400 ? 1 - smooth(imp, 0, 1400) : 0;
-    const impFlash = imp < 400 ? Math.exp(-imp / 90) : 0;
+    const impFlash = imp < 700 ? Math.max(...[0, 120, 260].map((p0, i) => (imp >= p0 ? Math.exp(-(imp - p0) / 80) * (i ? 0.7 : 1) : 0))) : 0;
     // 閃光節奏：0、110、240ms 各閃一下，之後慢慢暗下去
     const pulse = st ? Math.max(...(BIG ? [0, 90, 200, 330, 520] : [0, 110, 240]).map((p0, i) => (sk >= p0 ? Math.exp(-(sk - p0) / (BIG ? 90 : 70)) * (i % 2 ? 0.75 : 1) : 0))) : 0;
     const strikeK = st ? 1 - smooth(sk, 250, strikeMs) : 0;
@@ -355,13 +359,21 @@ export default {
     if (caught && !st && now > (S.nextCrackle ?? 0)) { S.crackleAt = now; S.nextCrackle = now + 1200 + Math.random() * 1800; }
     const crackle = S.crackleAt != null ? Math.max(0, 1 - (now - S.crackleAt) / 380) : 0;
     const spinGlow = (S.spinLvl ?? 0) * 0.5;
-    const glowK = Math.max(strikeK * 0.9, burst * 0.8, crackle * 0.45, chK * 0.85 * chFlick, spinGlow, impK * 0.6, phase === 'charge' && t < flyMs ? 0.25 : 0) * alpha;
+    const spinElec = smooth(S.spinLvl ?? 0, 0.2, 0.55) * smooth(S.spinK ?? 0, 0.3, 1); // 0.17.1 甩一下子之後開始帶電
+    const glowK = Math.max(strikeK * 0.9, burst * 0.8, crackle * 0.45, chK * 0.85 * chFlick, spinGlow, spinElec * 0.8, impK * 0.6, phase === 'charge' && t < flyMs ? 0.25 : 0) * alpha;
 
     // ---- 1. 融進畫面：變暗偏藍（雷雨天）＋鎚子當光源 ----
-    const dark = Math.max(strikeK * (0.75 + 0.2 * BIG), burst * 0.35, chK * 0.65, impK * 0.5, spinGlow * 0.6, caught ? 0.12 : smooth(t, 0, flyMs) * 0.12) * (phase === 'charge' ? 1 : alpha);
+    const dark = Math.max(strikeK * (0.75 + 0.2 * BIG), burst * 0.35, chK * 0.65, impK * 0.7, spinGlow * 0.6, spinElec * 0.5, caught ? 0.12 : smooth(t, 0, flyMs) * 0.12) * (phase === 'charge' ? 1 : alpha);
     ctx.save();
     if (dark > 0.01) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(70,90,140,${0.6 * dark})`; ctx.fillRect(0, 0, w, h); }
-    const lit = Math.max(pulse * (1.2 + 0.4 * BIG), burst * 0.8, crackle * 0.35, chK * 0.7 * chFlick, spinGlow * 0.6) * alpha;
+    // 雷雨：畫面越來越黑（接近夜晚的暴風雨），中間留一點點亮讓人看得到自己
+    if (storm > 0.01) {
+      ctx.globalCompositeOperation = 'multiply';
+      const g = ctx.createRadialGradient(w / 2, h * 0.55, h * 0.2, w / 2, h * 0.55, h * 1.1);
+      g.addColorStop(0, `rgba(60,70,105,${0.55 * storm})`); g.addColorStop(1, `rgba(15,18,35,${0.85 * storm})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    }
+    const lit = Math.max(pulse * (1.2 + 0.4 * BIG), burst * 0.8, crackle * 0.35, chK * 0.7 * chFlick, spinGlow * 0.6, spinElec * 0.6 * (0.7 + 0.3 * Math.sin(now * 0.07))) * alpha;
     if (lit > 0.01) {
       ctx.globalCompositeOperation = 'lighter';
       const L = h * (0.5 + 0.6 * pulse);
@@ -425,7 +437,7 @@ export default {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(head[0], head[1], headR * 1.8, 0, TAU); ctx.fill();
     }
     // 鎚頭表面竄的電弧（每 55ms 換形狀）
-    const arcK = Math.max(crackle, burst, strikeK * 0.9, chK, spinGlow * 1.4, phase === 'charge' && t < flyMs ? 0.35 : 0) * alpha;
+    const arcK = Math.max(crackle, burst, strikeK * 0.9, chK, spinGlow * 1.4, spinElec, phase === 'charge' && t < flyMs ? 0.35 : 0) * alpha;
     if (arcK > 0.03) {
       const seed = Math.floor(now / 55);
       if (S.arcSeed !== seed) {
@@ -459,6 +471,54 @@ export default {
         for (const br of tree.branches) drawBolt(ctx, br.pts.map(map), h * 0.0035 * br.w, chK * chFlick * k * br.a);
       }
     }
+    // 0.17.1 雷雨：滿天往下打雷（每道活 260ms、閃兩下）、雲裡的閃光、打到地上噴火花
+    if (storm > 0.03) {
+      S.bolts ||= [];
+      if (now > (S.nextBolt ?? 0)) {
+        S.nextBolt = now + (420 - 300 * storm) * (0.5 + Math.random());
+        const x0 = Math.random() * w, x1 = x0 + (Math.random() - 0.5) * w * 0.35;
+        const yEnd = Math.random() < 0.7 ? h * 1.02 : h * (0.45 + Math.random() * 0.35); // 有的劈到地上、有的在半空散開
+        S.bolts.push({ t0: now, tree: boltTree(x0, -h * 0.05, x1, yEnd, h, 2 + Math.floor(Math.random() * 3)), w: 0.6 + Math.random() * 0.9 * storm, ground: yEnd > h });
+        if (S.bolts.length && Math.random() < 0.35 * storm && now - (S.thunderAt ?? -1e9) > 2200) { S.thunderAt = now; assets.sfx?.('soundStrike', 'thunderStrike'); }
+      }
+      S.bolts = S.bolts.filter((b) => now - b.t0 < 260);
+      for (const b of S.bolts) {
+        const a = now - b.t0, k = (Math.exp(-a / 50) + 0.7 * (a > 110 ? Math.exp(-(a - 110) / 60) : 0)) * storm;
+        for (const br of b.tree.branches) drawBolt(ctx, br.pts, h * 0.0035 * b.w * br.w, Math.min(1, k) * br.a);
+        // 雲裡亮一片＋打到地上的地方亮、噴火花
+        const g = ctx.createRadialGradient(b.tree.start[0], 0, 0, b.tree.start[0], 0, h * 0.5);
+        g.addColorStop(0, `rgba(170,200,255,${0.25 * Math.min(1, k)})`); g.addColorStop(1, 'rgba(80,120,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * 0.5);
+        if (b.ground && a < 40 && S.sparks.length < 200) {
+          for (let i = 0; i < 8; i++) { const an = -Math.PI * (0.15 + Math.random() * 0.7), sp = h * (0.3 + Math.random() * 0.8); S.sparks ||= []; S.sparks.push({ x: b.tree.end[0], y: h * 0.99, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, born: now, life: 300 + Math.random() * 500 }); }
+        }
+      }
+      // 空中飄的電火花（小點一閃一閃）
+      S.motes ||= [];
+      while (S.motes.length < 40 * storm) S.motes.push({ x: Math.random() * w, y: Math.random() * h, born: now, life: 200 + Math.random() * 500 });
+      S.motes = S.motes.filter((m) => now - m.born < m.life);
+      for (const m of S.motes) {
+        const k = Math.sin(((now - m.born) / m.life) * Math.PI) * storm;
+        ctx.fillStyle = `rgba(190,215,255,${0.7 * k})`; ctx.beginPath(); ctx.arc(m.x, m.y, h * 0.003, 0, TAU); ctx.fill();
+        if (Math.random() < 0.05) drawBolt(ctx, boltPath(m.x, m.y, m.x + (Math.random() - 0.5) * h * 0.08, m.y + (Math.random() - 0.5) * h * 0.08, 0.4, 3), h * 0.0015, k);
+      }
+    } else { S.bolts = []; S.motes = []; }
+    // 0.17.1 甩鎚帶電：甩一下子之後，鎚頭走過的圈上一直竄閃電（沿著殘影跳）
+    if (spinElec > 0.03 && S.held) {
+      const seed = Math.floor(now / 50);
+      if (S.spSeed !== seed) {
+        S.spSeed = seed;
+        const pt = (an) => { const sp = spinPose(S.held.pos, an, S.held.s), Cc = qCols(sp.q); return add(sp.pos, mul(Cc[2], (HEAD_C[2] - ZGRIP) * sp.s)); };
+        S.spBolts = Array.from({ length: 4 }, () => {
+          const a0 = S.spinAng - Math.random() * 1.5, a1 = a0 - 0.3 - Math.random() * 1.2;
+          const p0 = pt(a0), p1 = pt(a1);
+          return boltPath(p0[0], p0[1], p1[0], p1[1], 0.35, 5);
+        });
+        // 從鎚頭往外竄、往手（柄尾）竄
+        S.spBolts.push(boltPath(head[0], head[1], S.held.pos[0], S.held.pos[1], 0.25, 5));
+      }
+      for (const b of S.spBolts) drawBolt(ctx, b, h * 0.003, spinElec * (0.6 + 0.4 * Math.random()));
+    }
     // 丟出去砸到鏡頭：衝擊波、螢幕裂痕（光的細線）、往外竄的閃電
     if (impK > 0) {
       const cx = S.impactXY[0], cy = S.impactXY[1];
@@ -476,10 +536,22 @@ export default {
         }
       }
       ctx.globalCompositeOperation = 'lighter';
-      if (imp < 500) {
-        const seed = Math.floor(now / 60);
-        if (S.impSeed !== seed) { S.impSeed = seed; S.impBolts = Array.from({ length: 7 }, () => { const a = Math.random() * TAU, L = h * (0.3 + Math.random() * 0.4); return boltPath(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L, 0.3, 5); }); }
-        for (const b of S.impBolts) drawBolt(ctx, b, h * 0.004, 1 - smooth(imp, 0, 500));
+      // 0.17.1 砸到鏡頭：大量閃電從撞擊點往四面八方劈到畫面邊緣（主幹＋分岔），竄 0.9 秒
+      if (imp < 900) {
+        const seed = Math.floor(now / 55);
+        if (S.impSeed !== seed) {
+          S.impSeed = seed;
+          S.impBolts = Array.from({ length: 22 }, (_, i) => {
+            const a = (i / 22) * TAU + (Math.random() - 0.5) * 0.3, L = h * (0.45 + Math.random() * 0.75);
+            return { tree: boltTree(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L, h, i % 3 === 0 ? 2 : 1), w: i % 3 === 0 ? 1.4 : 0.8 };
+          });
+        }
+        const k = Math.max(impFlash, 1 - smooth(imp, 100, 900));
+        for (const b of S.impBolts) for (const br of b.tree.branches) drawBolt(ctx, br.pts, h * 0.0045 * b.w * br.w, k * br.a);
+        // 撞擊點的爆光
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, h * 0.6);
+        g.addColorStop(0, `rgba(255,255,255,${0.8 * impFlash})`); g.addColorStop(0.3, `rgba(150,190,255,${0.4 * k})`); g.addColorStop(1, 'rgba(60,100,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       }
     } else S.cracks = null;
     // 雷擊：天上劈到鎚頭、再從鎚頭分岔劈到地上
@@ -491,7 +563,7 @@ export default {
         st.gen = gen;
         const skies = BIG ? [st.sky[0], head[0] - w * (0.25 + Math.random() * 0.15), head[0] + w * (0.25 + Math.random() * 0.15)] : [st.sky[0]];
         st.mains = skies.map((x, i) => boltTree(x + (Math.random() - 0.5) * w * 0.05, st.sky[1], head[0], head[1], h, BIG ? (i ? 3 : 6) : 4));
-        const n = BIG ? 5 : 3;
+        const n = BIG ? 5 + Math.round(4 * (st.power ?? 0)) : 3; // 雷雨越久，往下的分岔越多
         st.ground = Array.from({ length: n }, (_, i) => boltTree(head[0], head[1], head[0] + (i - (n - 1) / 2) * w * (BIG ? 0.2 : 0.15 + Math.random() * 0.15) + (Math.random() - 0.5) * w * 0.08, h * 1.02, h, BIG ? 3 : 2));
       }
       // 主幹跟著鎚頭（鎚子會動）：每一點依高度往現在的鎚頭平移（天上那端不動）
@@ -519,6 +591,12 @@ export default {
     }
     // 火花（握到、雷擊時從鎚頭噴出、往下掉）
     S.sparks ||= [];
+    if (impFlash > 0.5 && S.sparks.length < 260) { // 砸到鏡頭：從撞擊點大量噴火花
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * TAU, sp = h * (0.6 + Math.random() * 1.6);
+        S.sparks.push({ x: S.impactXY[0], y: S.impactXY[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: now, life: 400 + Math.random() * 600 });
+      }
+    }
     if ((burst > 0.7 || pulse > 0.6 || impFlash > 0.5) && S.sparks.length < 160) {
       for (let i = 0; i < 10; i++) {
         const a = Math.random() * TAU, sp = h * (0.3 + Math.random() * 0.9);
@@ -536,10 +614,10 @@ export default {
     ctx.restore();
 
     // ---- 5. 閃白＋震動 ----
-    const flash = Math.max(pulse * (0.45 + 0.2 * BIG), impFlash * 0.75, burst > 0.85 ? (burst - 0.85) * 2 : 0) * alpha;
+    const flash = Math.max(pulse * (0.45 + 0.2 * BIG), impFlash * 0.8, burst > 0.85 ? (burst - 0.85) * 2 : 0) * alpha;
     if (flash > 0.01) { ctx.fillStyle = `rgba(215,228,255,${flash})`; ctx.fillRect(0, 0, w, h); }
     if (S.shakeAt != null) {
-      const k = 1 - clamp01((now - S.shakeAt) / (S.shakeAmp > 0.04 ? 700 : S.shakeAmp > 0.02 ? 450 : 250));
+      const k = 1 - clamp01((now - S.shakeAt) / (S.shakeAmp > 0.07 ? 900 : S.shakeAmp > 0.04 ? 700 : S.shakeAmp > 0.02 ? 450 : 250));
       if (k > 0) shake(ctx, w, h, S, h * S.shakeAmp * k * k);
     }
   },
@@ -618,7 +696,7 @@ function throwPose(S, T, now, w, h, hand, assets) {
   if (!T.hit) {
     T.hit = true;
     S.impactAt = now; S.impactXY = [w * 0.5, h * 0.48]; S.cracks = null;
-    S.shakeAt = now; S.shakeAmp = 0.05;
+    S.shakeAt = now; S.shakeAmp = 0.09; // 0.17.1 使用者：碰撞感要更大
     assets.sfx?.('soundThrow', 'thunderStrike');
   }
   if (k < back) { // 彈開：往後退、變小一點

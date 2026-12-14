@@ -93,5 +93,19 @@ check('甩著張手＝丟出去', thrown?.id === 1 && r.score === 1, JSON.string
 for (let k = 0; k < 20; k++) { t += 70; r = d.update(fr([hand(0.75, 0.25, true)]), t); }
 check('丟出去後還握著（會飛回來）', r.score === 1 && !r.info.push, r.score);
 
+// 8. 0.17.1 放寬：舉到額頭高度 1.3 秒就集雷；往下揮 1 個手掌就雷擊；手舉出畫面上緣也繼續集雷、不放掉
+[d, t] = held();
+for (let k = 0; k < 19; k++) { t += 70; r = d.update(fr([hand(0.8, 0.37, false)]), t); }
+check('舉到額頭 1.3 秒＝集雷', r.info.charged === true, r.info.charged);
+[d, t] = held();
+for (const y of [0.55, 0.6, 0.65]) { t += 70; r = d.update(fr([hand(0.8, y, false)]), t); }
+check('往下揮 1 個手掌＝雷擊', r.info.strike?.id === 1, JSON.stringify(r.info.strike));
+[d, t] = held();
+for (let k = 0; k < 6; k++) { t += 70; r = d.update(fr([hand(0.8, 0.2, false)]), t); }
+for (let k = 0; k < 40; k++) { t += 70; r = d.update(fr([]), t); }
+check('手舉出畫面上緣還握著＋集雷', r.score === 1 && r.info.charged === true, `${r.score} ${r.info.charged}`);
+for (const y of [0.3, 0.55]) { t += 70; r = d.update(fr([hand(0.8, y, false)]), t); }
+check('從畫面外往下揮＝大雷擊', r.info.strike?.big === true, JSON.stringify(r.info.strike));
+
 if (fail) { console.log(`\n${fail} 項失敗`); process.exit(1); }
 console.log('\n全部通過');
