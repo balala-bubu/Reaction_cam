@@ -12,7 +12,7 @@ let handError = null;
 // 人像分割（響指消失用）：第一次有人要才載入
 let seg = null, segError = null, segLoading = null, segDelegate = 'GPU', fileset = null;
 // 身體姿勢（0.9.11 抱頭閉嘴：看手肘）：第一次有人要才載入
-let pose = null, poseError = null, poseLoading = null, poseTick = 0, lastPose = null;
+let pose = null, poseError = null, poseLoading = null, poseTick = 0, lastPose = null, poseAt = null;
 let port = null;
 let lastTs = 0;
 
@@ -146,6 +146,7 @@ function onFrame(msg) {
       if (!pose) loadPose();
       else {
         if (poseTick++ % 2 === 0) {
+          poseAt = id;
           const p = pose.detectForVideo(bitmap, ts);
           const lm = p.landmarks?.[0];
           lastPose = null;
@@ -154,7 +155,7 @@ function onFrame(msg) {
             for (let i = 0; i < lm.length; i++) { lastPose[i * 4] = lm[i].x; lastPose[i * 4 + 1] = lm[i].y; lastPose[i * 4 + 2] = lm[i].z; lastPose[i * 4 + 3] = lm[i].visibility ?? 1; }
           }
         }
-        if (lastPose) { const pp = new Float32Array(lastPose); result.pose = { pts: pp }; transfer.push(pp.buffer); }
+        if (lastPose) { const pp = new Float32Array(lastPose); result.pose = { pts: pp, sampleAt: poseAt }; transfer.push(pp.buffer); }
       }
       result.poseModel = pose ? 'ok' : (poseError || 'loading');
     }
@@ -177,7 +178,7 @@ function onFrame(msg) {
       const blend = {};
       const cats = r.faceBlendshapes?.[0]?.categories || [];
       for (const c of cats) blend[c.categoryName] = c.score;
-      result.face = { pts, blend, aspect: bitmap.width / bitmap.height };
+      result.face = { pts, blend, sampleAt: id, aspect: bitmap.width / bitmap.height };
       transfer.push(pts.buffer);
     }
     bitmap.close();
