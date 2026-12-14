@@ -6,7 +6,7 @@ import { msg } from '../lib/ext-id.js';
 
 let face = null;
 let hands = null;
-let handTick = 0;
+let handTick = 0, lastFrameId = null;
 let lastHands = [];
 let handError = null;
 // 人像分割（響指消失用）：第一次有人要才載入
@@ -114,6 +114,11 @@ function onFrame(msg) {
   let result = { type: 'result', id, face: null, hands: [] };
   const transfer = [];
   try {
+    // 停用或中斷後的第一幀重新推論，避免沿用舊手勢。
+    const restart = lastFrameId == null || id - lastFrameId > 250 || id <= lastFrameId;
+    lastFrameId = id;
+    if (restart || !msg.hands || msg.hands === 'fast') { handTick = 0; lastHands = []; }
+    if (restart || !msg.pose) { poseTick = 0; lastPose = null; }
     // detectForVideo 要求時間戳遞增
     const ts = Math.max(performance.now(), lastTs + 1);
     lastTs = ts;
@@ -123,16 +128,17 @@ function onFrame(msg) {
     if (msg.hands && hands && (msg.hands === 'fast' || handTick++ % 2 === 0)) {
       lastHands = [];
       const h = hands.detectForVideo(bitmap, ts);
+      result.handFresh = true;
       for (let k = 0; k < (h.landmarks || []).length; k++) {
         const lm = h.landmarks[k];
         const pts = new Float32Array(lm.length * 3);
         for (let i = 0; i < lm.length; i++) { pts[i * 3] = lm[i].x; pts[i * 3 + 1] = lm[i].y; pts[i * 3 + 2] = lm[i].z; }
-        lastHands.push({ pts, side: h.handedness?.[k]?.[0]?.categoryName || '' });
+        lastHands.push({ pts, sampleAt: id, side: h.handedness?.[k]?.[0]?.categoryName || '' });
       }
     }
     if (msg.hands && hands) {
       // 這次沒跑手的話，沿用上次的結果（複製一份才能轉交）
-      for (const hd of lastHands) { const pts = new Float32Array(hd.pts); result.hands.push({ pts, side: hd.side }); transfer.push(pts.buffer); }
+      for (const hd of lastHands) { const pts = new Float32Array(hd.pts); result.hands.push({ pts, sampleAt: hd.sampleAt, side: hd.side }); transfer.push(pts.buffer); }
     }
     result.handModel = hands ? 'ok' : (handError || 'loading');
     // 身體：只有在有啟用的反應需要時才跑；每 2 次偵測跑 1 次（抱頭是慢動作）

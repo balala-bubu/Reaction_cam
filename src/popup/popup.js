@@ -1,6 +1,6 @@
 // 設定彈窗。反應的設定專案全部從 reactions/*.js 的 settings 欄位自動生成。
 import reactions from '../reactions/index.js';
-import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
+import { STORAGE_KEY, mergeSettings, holdScale } from '../lib/settings.js';
 import { layoutImage, DEFAULT_VIEW } from '../effects/image-layout.js';
 import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -75,6 +75,17 @@ async function folderCheck() {
     el('table', { class: 'fc' }, ...rows));
 }
 
+function choice(label, key, options) {
+  const select = el('select', { name: key }, ...options.map(([value, text]) => el('option', { value, text })));
+  select.value = String(s[key]);
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+  select.onchange = () => {
+    s[key] = options[select.selectedIndex][0];
+    save();
+  };
+  return el('label', { class: 'row' }, el('span', { text: label }), select);
+}
+
 function renderGlobal() {
   const g = document.getElementById('global');
   g.replaceChildren();
@@ -84,6 +95,16 @@ function renderGlobal() {
   g.append(toggle('在 Meet 顯示除錯面板', 'showDebug'));
   g.append(toggle('音效送進會議（其他人聽得到）', 'mixAudio'));
   g.append(toggle('試鏡頁畫面鏡像顯示（只改顯示，別人看到的不變）', 'mirror'));
+  g.append(el('h2', { text: 'AI 辨識設定' }),
+    choice('辨識模式（寬度）', 'detectionWidth', [
+      ['auto', '自動 · 384–960 px'], [384, '省電 · 384 px'], [640, '標準 · 640 px'],
+      [960, '精準 · 960 px'], [1280, '高解析 · 1280 px'],
+    ]),
+    choice('手部偵測頻率', 'handCadence', [
+      ['auto', '自動 · 依動作'], ['every', '每次辨識'], ['alternate', '每兩次辨識一次'],
+    ]),
+    toggle('試鏡頁顯示骨架（僅自己看得到）', 'previewSkeleton'),
+    el('div', { class: 'muted', text: '寬度以鏡頭原始畫面為上限。隔次偵測可能漏掉快速動作，錄製自訂動作時會每次偵測。' }));
   const sfx = el('input', { type: 'range', min: 0, max: 1.5, step: 0.05 });
   const sfxTxt = el('span', { text: `${Math.round((s.sfxVolume ?? 1) * 100)}%` });
   sfx.value = s.sfxVolume ?? 1;
@@ -94,10 +115,10 @@ function renderGlobal() {
   vol.oninput = () => { s.monitorVolume = Number(vol.value); save(); };
   g.append(el('label', { class: 'row' }, el('span', { text: '自己聽到的音量' }), vol));
   const hold = el('input', { type: 'range', min: 100, max: 1000, step: 50 });
-  const holdTxt = el('span', { text: `${(s.holdMs / 1000).toFixed(2)} 秒` });
+  const holdTxt = el('span', { text: `${holdScale(s).toFixed(1)} 倍` });
   hold.value = s.holdMs;
-  hold.oninput = () => { s.holdMs = Number(hold.value); holdTxt.textContent = `${(s.holdMs / 1000).toFixed(2)} 秒`; save(); };
-  g.append(el('label', { class: 'row' }, el('span', { text: '動作要維持多久才觸發' }), hold, holdTxt));
+  hold.oninput = () => { s.holdMs = Number(hold.value); holdTxt.textContent = `${holdScale(s).toFixed(1)} 倍`; save(); };
+  g.append(el('label', { class: 'row' }, el('span', { text: '動作維持時間倍率' }), hold, holdTxt));
 }
 
 async function shrinkImage(file) {

@@ -3,6 +3,7 @@
 // 點卡片 → 左邊設定、畫面滑到右邊，即時顯示這個動作的分數。自訂類別可以錄自己的動作。
 import '../bridge/bridge.js';
 import '../page/main.js';
+import { mountSkeleton } from './skeleton.js';
 import reactions from '../reactions/index.js';
 import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
 import { withBundled } from '../lib/bundled.js';
@@ -440,6 +441,8 @@ function popRows() {
   return [
     row('版本', VERSION),
     row('偵測器', d ? (STATUS[d.status] || d.status) + (d.status === 'ready' ? ` · ${d.fps.toFixed(0)} 次/秒` : '') : '—'),
+    row('輸入 / 推論', d && e?.pipelines.length ? `${d.size} · ${d.inferMs.toFixed(0)} ms` : '—'),
+    row('手部偵測', d && e?.pipelines.length ? `${d.handFps.toFixed(1)} 次/秒` : '—'),
     row('臉', f ? (f.face ? '有' : '沒看到') : '—'),
     row('手', f ? `${(f.hands || []).length} 隻` : '—'),
     row('身體', e?.needsPose() ? (f?.pose ? '有' : '沒看到') : '沒用到'),
@@ -452,14 +455,23 @@ function popFill(full) {
   const pop = $('pop');
   if (!full && pop.firstChild?.classList?.contains('rows')) { pop.firstChild.replaceChildren(...popRows()); syncPopBtns(); return; }
   const a = app();
+  const bones = h('button', { class: 'ghost', id: 'bones', onclick: async () => {
+    await save((s) => { s.previewSkeleton = !s.previewSkeleton; });
+    syncPopBtns();
+  } });
   const adv = h('button', { class: 'ghost', onclick: () => a?.panel?.toggle?.() }, '進階面板');
   const opt = h('button', { class: 'ghost', onclick: () => chrome.runtime.openOptionsPage() }, '設定頁');
   pop.replaceChildren(
     h('div', { class: 'rows' }, ...popRows()),
-    h('div', { class: 'btns' }, adv, opt));
+    h('div', { class: 'btns' }, bones, adv, opt));
   syncPopBtns();
 }
-function syncPopBtns() {}
+function syncPopBtns() {
+  const b = $('bones');
+  if (!b) return;
+  b.textContent = S?.previewSkeleton ? '隱藏骨架' : '顯示骨架';
+  b.setAttribute('aria-pressed', String(!!S?.previewSkeleton));
+}
 // 拍背景（0.12.4，跟 Meet 面板的同一個功能）：倒數 3 秒後整張畫面當背景，倒數顯示在畫面中間
 function shootPlate() {
   const e = engine(); if (!e?.scene) return;
@@ -578,6 +590,8 @@ $('vol').onchange = () => { const v = Number($('vol').value); save((s) => { s.sf
 $('bri').oninput = () => showBrightness(Number($('bri').value));
 $('bri').onchange = () => { const v = Number($('bri').value); save((s) => { s.previewBrightness = v; }); };
 syncControls();
+
+mountSkeleton($('v'), engine(), () => S?.previewSkeleton);
 
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {

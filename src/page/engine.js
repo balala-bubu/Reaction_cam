@@ -7,6 +7,9 @@ import { builtinSounds } from '../effects/sounds.js';
 import { dataUrlToBlob } from '../lib/data-url.js';
 import { Scene } from './scene.js';
 import { makeCustomReaction } from '../lib/custom.js';
+import { HOLD_BASE_MS, holdScale } from '../lib/settings.js';
+
+const MAX_HOLD_GAP_MS = 250;
 
 export class Engine {
   constructor(mixer) {
@@ -18,6 +21,7 @@ export class Engine {
     this.active = [];
     this.assets = {};   // 反應id → { image: ImageBitmap, sound: AudioBuffer }
     this._cache = new Map();
+    this.lastDetectionAt = null;
     this.lastFrame = null;
     this.scene = new Scene(); // 人像遮罩＋背景（響指消失用）
     this.listeners = new Set(); // 0.12.0：每次偵測完通知（試鏡頁錄自訂動作用）
@@ -93,6 +97,12 @@ export class Engine {
     this.settings = s;
     this.enabled = s.enabled !== false;
     this._syncCustom(s.custom || []);
+    for (const st of this.states) {
+      if (this.enabled && this.cfg(st.r.id).enabled !== false) continue;
+      st.aboveSince = null;
+      st.hold = st.score = 0;
+      st.det.reset();
+    }
     this.mixer.setMonitorVolume(s.monitorVolume ?? 0.6);
     this.mixer.sfxVolume = s.sfxVolume ?? 1;
     this.mixer.sendToMeeting = s.mixAudio !== false;
@@ -136,12 +146,13 @@ export class Engine {
     return this._cache.get(key);
   }
 
-  // 動作要維持多久才觸發：設定頁的全域滑桿（預設 0.25 秒）
+  // 各動作使用自己的維持時間，全域滑桿等比例調整
   holdFor(st, frame) {
     if (st.event) return 0;
-    const base = this.settings?.holdMs ?? st.r.trigger.holdMs ?? 250;
+    const base = (st.r.trigger.holdMs ?? HOLD_BASE_MS) * holdScale(this.settings);
+    if (base === 0) return 0;
     // 只看臉的反應：如果有手勢反應已經快成立（分數到門檻 3 成以上），多等一下讓它先
-    const rising = !st.needs.has('hands') && this.states.some((o) => o.needs.has('hands') && o.thr && o.score >= o.thr * 0.3);
+    const rising = !st.needs.has('hands') && this.states.some((o) => o.needs.has('hands') && this.cfg(o.r.id).enabled !== false && o.thr && o.score >= o.thr * 0.3);
     const extra = rising ? 200 : 0;
     return base + extra;
   }
@@ -151,17 +162,25 @@ export class Engine {
     if (frame.seg) this.scene.setMask(frame.seg, now, !!frame.face);
     frame.audio = this.mixer.clicks || null;
     if (!this.enabled) { this._notify(frame, now); return; }
+    // 只累計連續收到的辨識結果，避免頁面卡頓期間也算作維持動作。
+    const gap = this.lastDetectionAt == null ? 0 : now - this.lastDetectionAt;
+    this.lastDetectionAt = now;
     const ready = [];
     for (const st of this.states) {
       const c = this.cfg(st.r.id);
+      if (c.enabled === false) {
+        st.aboveSince = st.info = null;
+        st.hold = st.score = 0;
+        continue;
+      }
+      if (gap > MAX_HOLD_GAP_MS || gap < 0) st.aboveSince = null;
       const { score, info } = st.det.update(frame, now, c);
       st.score = score; st.info = info;
       st.thr = c.threshold ?? 0.5;
-      if (c.enabled === false) { st.aboveSince = null; st.hold = 0; continue; }
       if (score >= st.thr) {
         st.aboveSince ??= now;
         const need = this.holdFor(st, frame);
-        st.hold = Math.min(1, (now - st.aboveSince) / need);
+        st.hold = need === 0 ? 1 : Math.min(1, (now - st.aboveSince) / need);
         if (now - st.aboveSince >= need && now >= st.cooldownUntil) ready.push(st);
       } else {
         st.aboveSince = null;
