@@ -1,6 +1,6 @@
 // 設定彈窗。反應的設定專案全部從 reactions/*.js 的 settings 欄位自動生成。
 import reactions from '../reactions/index.js';
-import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
+import { STORAGE_KEY, mergeSettings, holdScale } from '../lib/settings.js';
 import { layoutImage, DEFAULT_VIEW } from '../effects/image-layout.js';
 import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -94,10 +94,10 @@ function renderGlobal() {
   vol.oninput = () => { s.monitorVolume = Number(vol.value); save(); };
   g.append(el('label', { class: 'row' }, el('span', { text: '自己聽到的音量' }), vol));
   const hold = el('input', { type: 'range', min: 100, max: 1000, step: 50 });
-  const holdTxt = el('span', { text: `${(s.holdMs / 1000).toFixed(2)} 秒` });
+  const holdTxt = el('span', { text: `${holdScale(s).toFixed(1)} 倍` });
   hold.value = s.holdMs;
-  hold.oninput = () => { s.holdMs = Number(hold.value); holdTxt.textContent = `${(s.holdMs / 1000).toFixed(2)} 秒`; save(); };
-  g.append(el('label', { class: 'row' }, el('span', { text: '動作要維持多久才觸發' }), hold, holdTxt));
+  hold.oninput = () => { s.holdMs = Number(hold.value); holdTxt.textContent = `${holdScale(s).toFixed(1)} 倍`; save(); };
+  g.append(el('label', { class: 'row' }, el('span', { text: '動作維持時間倍率' }), hold, holdTxt));
 }
 
 async function shrinkImage(file) {

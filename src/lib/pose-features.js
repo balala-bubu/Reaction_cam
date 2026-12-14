@@ -62,6 +62,7 @@ const pct = (arr, p) => { if (!arr.length) return Infinity; const s = [...arr].s
 const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
 const FW = [0.5, 0.7, 1, 1.4];
 function handDist(h, t) {
+  if (t.pos && !h.pos) return Infinity; // 無法驗證模板要求的位置
   // 每根手指各自算差多少，再取「平均＋最大」：只差一根手指（比讚 vs 食指朝上）也要分得出來
   let sum = 0, mx = 0;
   for (const f of FINGERS) {
@@ -129,7 +130,8 @@ export function buildTemplate(act, base) {
     const hands = [];
     for (let k = 0; k < n; k++) {
       const hs = rows.map((f) => (n === 1 ? f.hands[0] : f.hands[k]));
-      const pos = hs.every((h) => h.pos) ? mean(hs.map((h) => h.pos)) : null;
+      const positions = hs.map((h) => h.pos).filter(Boolean);
+      const pos = positions.length >= hs.length * 0.8 ? mean(positions) : null;
       const ang = Math.atan2(hs.reduce((a, h) => a + Math.sin(h.ang), 0), hs.reduce((a, h) => a + Math.cos(h.ang), 0));
       hands.push({ shape: mean(hs.map((h) => h.shape)), pos, ang });
     }

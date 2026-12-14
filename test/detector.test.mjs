@@ -70,7 +70,7 @@ for (let i = 0; i < 30 && firedAt === null; i++) {
 const latency = firedAt === null ? null : firedAt - raiseAt;
 const okLat = latency !== null && latency <= 350;
 if (!okLat) fail++;
-console.log(`\n${okLat ? '✓' : '✗'} 挑眉到觸發：${latency === null ? '沒觸發' : latency + 'ms'}（偵測每秒 30 次、預設維持 0.25 秒；目標 ≤ 350ms）`);
+console.log(`\n${okLat ? '✓' : '✗'} 挑眉到觸發：${latency === null ? '沒觸發' : latency + 'ms'}（偵測每秒 30 次、預設維持 0.10 秒；目標 ≤ 350ms）`);
 
 // 觸發後冷卻中不會連發
 for (let i = 0; i < 30; i++) eng.onDetection(face(RAISE_L), (t += 33));
@@ -583,6 +583,59 @@ import okBubble from '../src/detectors/ok-bubble.js';
     if (!ok) fail++;
     console.log(`${ok ? '✓' : '✗'} ${name.padEnd(12)} → ${sc.toFixed(2)}（應該${want === 'high' ? '高' : '低'}）`);
   }
+}
+
+// 維持時間與自訂手勢回歸測試。只替換分數輸入，保留引擎的計時與選擇邏輯。
+import { buildTemplate, match } from '../src/lib/pose-features.js';
+{
+  const check = (ok, text) => { if (!ok) fail++; console.log(`${ok ? '✓' : '✗'} ${text}`); };
+  const e = new Engine(mixerStub);
+  e.settings = defaultSettings();
+  const find = (id) => e.states.find((st) => st.r.id === id);
+  const ya = find('fireworks'), brow = find('rock-eyebrow');
+  check(e.holdFor(brow) === 100, '挑眉採用個別時間');
+  e.settings.holdMs = 500;
+  check(e.holdFor(ya) === 2000, '全域 2 倍延長 YA 至 2 秒');
+  e.settings.holdMs = 250;
+  ya.score = 1; ya.thr = 0.6;
+  e.settings.reactions.fireworks.enabled = false;
+  check(e.holdFor(brow) === 100, '已停用的手勢不延遲挑眉');
+  e.settings.reactions.fireworks.enabled = true;
+  check(e.holdFor(brow) === 300, '啟用中的手勢仍可優先');
+  e.states = [ya];
+  ya.det.update = () => ({ score: 1 });
+  const hits = [];
+  e.fire = (_, t) => hits.push(t);
+  const tick = (t) => e.onDetection({}, t);
+  for (let t = 0; t < 1000; t += 50) tick(t);
+  check(!hits.length, '雙手 YA 不提早觸發');
+  tick(1000);
+  check(hits.length === 1 && hits[0] === 1000, '雙手 YA 滿一秒觸發');
+  hits.length = 0;
+  ya.aboveSince = null;
+  tick(2000); tick(3200);
+  check(!hits.length && ya.hold === 0, '跨越長時間斷訊重新計時');
+  for (let t = 3300; t <= 4200; t += 100) tick(t);
+  check(hits.length === 1 && hits[0] === 4200, '斷訊後重新維持一秒可觸發');
+  e.settings.reactions.fireworks.enabled = false;
+  tick(4300);
+  check(ya.score === 0 && ya.hold === 0, '停用後不累積分數或進度');
+  e.settings.reactions.fireworks.enabled = true;
+  tick(4400);
+  check(hits.length === 1 && ya.hold === 0, '重新啟用從零開始');
+  ya.event = true;
+  tick(5000);
+  check(hits.at(-1) === 5000 && ya.hold === 1, '瞬間事件不等待且進度有效');
+
+  const sample = (pos) => ({ hands: [{ shape: Array(42).fill(0), ang: 0, pos }] });
+  const record = (valid) => buildTemplate(
+    Array.from({ length: 30 }, (_, i) => sample(i < valid ? [0, 0] : null)),
+    Array(30).fill(sample([2, 0]))
+  ).tpl;
+  check(match(record(30), sample(null)).score === 0, '需要位置時丟失臉部不能判為相符');
+  check(match(record(29), sample([2, 0])).score === 0, '錄製漏一格仍排除錯誤位置');
+  check(match(record(24), sample([0, 0])).score === 1 && !!record(24).hands[0].pos, '八成位置有效仍保留位置');
+  check(!record(23).hands[0].pos && match(record(0), sample(null)).score === 1, '位置不足時仍可學習純手形');
 }
 
 console.log(fail ? `\n${fail} 項失敗` : '\n全部通過');
