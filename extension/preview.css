@@ -202,3 +202,9 @@ html,body{overflow-x:clip}
  #app.detail-mode .ctl span,#app.detail-mode .volume .vlab{display:none}
  #app.detail-mode .volume{flex:1 1 auto}
 }
+
+/* 跟 video 使用相同的裁切、鏡像與全螢幕比例。 */
+.stage .skeleton{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.stage video.mirror + .skeleton{transform:scaleX(-1)}
+.stage:fullscreen .skeleton,.stage.fs .skeleton{object-fit:contain}
+.stage .pop{max-height:calc(100% - 60px);overflow:auto;box-sizing:border-box}

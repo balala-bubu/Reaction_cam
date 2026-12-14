@@ -116,7 +116,7 @@ export function mountDebugPanel(app) {
     q('.det').textContent = (STATUS[d.status] || d.status)
       + (d.status === 'loading' && d.stage ? `（${d.stage}）` : '')
       + (d.status === 'waiting' && slow ? '（偵測器沒有回應：請重新整理頁面）' : '')
-      + (d.status === 'loading' && slow ? '（載入很久，請截圖給 Claude）' : '') + (d.status === 'ready' ? ` · ${d.fps.toFixed(0)} 次/秒 · 每次 ${d.inferMs.toFixed(0)}ms` : '') + (d.error ? ` (${d.error.slice(0, 40)})` : '');
+      + (d.status === 'loading' && slow ? '（載入很久，請截圖給 Claude）' : '') + (d.status === 'ready' ? ` · ${d.fps.toFixed(0)} 次/秒 · 手 ${d.handFps.toFixed(0)} 次/秒 · ${d.size} · 推論 ${d.inferMs.toFixed(0)}ms` : '') + (d.error ? ` (${d.error.slice(0, 40)})` : '');
     const p = e.pipelines.filter((x) => x.frames > 0);
     const errs = e.errors.length ? ` ⚠ ${e.errors.at(-1)}` : '';
     q('.cam').textContent = !e.enabled ? '⛔ 已停用：請點擴充圖示，勾選最上面的「啟用」' : (p.length ? `已接管 ${p.length} 路 · ${p[0].w}×${p[0].h} · ${p[0].mode}` : e.pipelines.length ? '已接管，等待畫面…' : '還沒開攝影機') + errs;

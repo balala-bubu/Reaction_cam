@@ -6,7 +6,7 @@ import { msg } from '../lib/ext-id.js';
 
 let face = null;
 let hands = null;
-let handTick = 0;
+let handTick = 0, lastFrameId = null;
 let lastHands = [];
 let handError = null;
 // 人像分割（響指消失用）：第一次有人要才載入
@@ -114,6 +114,11 @@ function onFrame(msg) {
   let result = { type: 'result', id, face: null, hands: [] };
   const transfer = [];
   try {
+    // 停用或中斷後的第一幀重新推論，避免沿用舊手勢。
+    const restart = lastFrameId == null || id - lastFrameId > 250 || id <= lastFrameId;
+    lastFrameId = id;
+    if (restart || !msg.hands || msg.hands === 'fast') { handTick = 0; lastHands = []; }
+    if (restart || !msg.pose) { poseTick = 0; lastPose = null; }
     // detectForVideo 要求時間戳遞增
     const ts = Math.max(performance.now(), lastTs + 1);
     lastTs = ts;
@@ -123,6 +128,7 @@ function onFrame(msg) {
     if (msg.hands && hands && (msg.hands === 'fast' || handTick++ % 2 === 0)) {
       lastHands = [];
       const h = hands.detectForVideo(bitmap, ts);
+      result.handFresh = true;
       for (let k = 0; k < (h.landmarks || []).length; k++) {
         const lm = h.landmarks[k];
         const pts = new Float32Array(lm.length * 3);

@@ -11,6 +11,9 @@ export const holdScale = (settings) => (settings?.holdMs ?? HOLD_BASE_MS) / HOLD
 export function defaultSettings() {
   const s = {
     enabled: true,      // 總開關
+    detectionWidth: 'auto', // 固定寬度或自動調整
+    handCadence: 'auto',
+    previewSkeleton: false,
     showDebug: true,    // Meet 畫面右上角的除錯面板（只有你看得到）
     mixAudio: true,     // 把音效混進麥克風，讓會議裡的人也聽到
     sfxVolume: 1,       // 0.12.5 音效總音量（別人聽到的、自己聽到的都會跟著變；1 = 原本大小）
