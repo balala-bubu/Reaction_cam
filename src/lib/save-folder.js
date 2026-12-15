@@ -2,6 +2,7 @@
 // 「移除擴充再載入新版」時 Chrome 會把它整個清掉 → 素材不見。
 // 現在可以連結電腦上的一個資料夾：每次改動自動寫一份「reaction-cam-存檔.json」進去；
 // 重新安裝後選同一個資料夾，一鍵全部找回。只在擴充自己的頁面（試鏡頁、設定頁）用。
+import { LEARNING_KEY } from './learning.js';
 const DB = 'reaction-cam', STORE = 'kv', KEY = 'saveFolder';
 export const FILE = 'reaction-cam-存檔.json';
 
@@ -64,9 +65,10 @@ export function scheduleWrite(settings) {
       if (!h) return res('none');
       try {
         if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return res('ask');
+        const learning = (await chrome.storage.local.get(LEARNING_KEY))[LEARNING_KEY]; // 0.19.0 學習樣本一起備份
         const fh = await h.getFileHandle(FILE, { create: true });
         const w = await fh.createWritable();
-        await w.write(JSON.stringify({ app: 'reaction-cam', version: 1, savedAt: new Date().toISOString(), settings: pending }));
+        await w.write(JSON.stringify({ app: 'reaction-cam', version: 1, savedAt: new Date().toISOString(), settings: pending, learning }));
         await w.close();
         res('ok');
       } catch (e) { console.warn('[reaction-cam] 寫入存檔資料夾失敗', e); res('error'); }

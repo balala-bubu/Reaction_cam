@@ -13,6 +13,8 @@ import { h } from '../lib/dom.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
 import { CUSTOM_MODES, makeCustomReaction, newCustomId } from '../lib/custom.js';
 import { extract, buildTemplate, match } from '../lib/pose-features.js';
+import { LEARNING_KEY, cleanItems } from '../lib/learning.js';
+import { feedbackBox } from '../page/feedback.js';
 import * as folder from '../lib/save-folder.js';
 import { viewEditor } from '../lib/view-editor.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -276,10 +278,21 @@ function renderDetail() {
     acts, suit ? armor.status : msg,
     suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，手掌張開朝鏡頭停一下會發射掌心炮，一直張著會連發，握拳或放下就停。') : null,
     cust ? customFields(cust) : null,
+    suit || !app()?.feedback ? null : feedbackSection(r.id),
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);
   if(suit)$('hud').hidden=true;
   else showHud(r.id);
+}
+
+// 誤判回饋（0.19.0）：跟 Meet 面板同一份（page/feedback.js）
+let fbTimer = null;
+function feedbackSection(id) {
+  const box = feedbackBox(app().feedback, id);
+  clearInterval(fbTimer);
+  fbTimer = setInterval(() => (box.el.isConnected || openId === id ? box.update() : clearInterval(fbTimer)), 250);
+  return h('div', { class: 'sec' }, h('h4', {}, '剛剛認對了嗎？'), box.el,
+    h('div', { class: 'psub', style: 'margin-top:6px' }, '只存手形、表情的數字和分數，不存影像。在 Meet 裡也可以從右上角面板標記。'));
 }
 
 function customFields(cust) {
@@ -306,6 +319,7 @@ function customFields(cust) {
         h('button', { class: 'danger', onclick: async () => {
           if (!confirm(`刪除「${cust.name}」？`)) return;
           await save((s) => { s.custom = s.custom.filter((x) => x.id !== id); delete s.reactions[id]; });
+          app()?.feedback?.forget(id);
           closeDetail();
         } }, '刪除'))));
 }
@@ -403,6 +417,7 @@ function renderRecorder(box, cust) {
         s.reactions[id] = { enabled: true, threshold: 0.5, image: null, sound: null, ...(s.reactions[id] || {}) };
       });
       cue('🎉', '錄好了！現在比比看'); await sleep(1300);
+      if (cust) app()?.feedback?.clear(id); // 模板換了，舊樣本的分數不能再用
       openId = id; catIdx = 3;
     } catch (err) {
       if (err.message !== 'cancel') { msg.textContent = '錄製失敗：' + (err.message || err); console.warn(err); }
@@ -531,7 +546,7 @@ async function renderSaveBar() {
       const hd = await folder.linkFolder();
       const old = await folder.readBackup(hd);
       if (old && (!hasStuff(S) || confirm(`這個資料夾裡有 ${old.savedAt ? old.savedAt.slice(0, 10) + ' 的' : ''}存檔。要用它取代現在的設定嗎？\n（按「取消」＝保留現在的，之後改存到這個資料夾）`))) {
-        await chrome.storage.local.set({ [STORAGE_KEY]: mergeSettings(old.settings) });
+        await chrome.storage.local.set({ [STORAGE_KEY]: mergeSettings(old.settings), [LEARNING_KEY]: { version: 1, items: cleanItems(old.learning) } });
         S = mergeSettings(old.settings); await refreshShown(); renderCats(); flashSaved('已從存檔資料夾找回');
       } else await save(() => {});
     } catch (e) { if (e.name !== 'AbortError') alert('沒辦法使用這個資料夾：' + (e.message || e)); }
@@ -636,6 +651,7 @@ chrome.storage.onChanged.addListener(async (ch, area) => {
   setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1); showBrightness(S.previewBrightness ?? 1.15);
   await refreshShown();
   if (!openId) renderGrid();
+  else if (openId !== 'new' && !rec && !$('detail').contains(document.activeElement?.closest('input'))) renderDetail(); // 門檻滑桿跟著學習結果更新
 });
 
 // ---------- 全螢幕（0.12.2）----------

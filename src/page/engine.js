@@ -8,6 +8,8 @@ import { builtinSounds } from '../effects/sounds.js';
 import { dataUrlToBlob } from '../lib/data-url.js';
 import { Scene } from './scene.js';
 import { makeCustomReaction } from '../lib/custom.js';
+import { GestureHistory } from '../lib/gesture-history.js';
+import { featuresOf } from '../detectors/custom-pose.js';
 import { HOLD_BASE_MS, holdScale } from '../lib/settings.js';
 
 const MAX_HOLD_GAP_MS = 250;
@@ -29,6 +31,7 @@ export class Engine {
     this.scene = new Scene(); // 人像遮罩＋背景（響指消失用）
     this.listeners = new Set(); // 0.12.0：每次偵測完通知（試鏡頁錄自訂動作用）
     this.force = null;          // 0.12.0：錄製時強制跑手部＋身體模型
+    this.history = new GestureHistory(); // 0.19.0：最近 8 秒的特徵與分數（誤判回饋用，只在記憶體）
     this.recording = false;     // 錄製中：只算分數，不觸發
     this.states = reactions.map((r) => this._makeState(r));
   }
@@ -63,7 +66,9 @@ export class Engine {
     const event = dets.some((d) => d.def.event); // 一次性事件（響指）：不套維持時間
     // 優先順序：有用到手勢的 > 只看臉的；條件越多越優先（越具體）
     const priority = (needs.has('hands') || needs.has('pose') ? 10 : 0) + dets.length + (r.priority || 0); // r.priority：反應可以自己加優先（龜派氣功 +2，實測照片會被「抱頭張嘴」搶走）
-    return { r, det, needs, priority, event, toggle: !!fx?.toggle, continuous: !!fx?.continuous, stackable: !!fx?.stackable, blocksOthers: !!fx?.blocksOthers, score: 0, info: null, aboveSince: null, cooldownUntil: 0, fired: 0, hold: 0 };
+    // 調門檻有沒有用：甩動事件、自己記狀態的（分數只有 0／1）、沒有門檻設定的都不行
+    const tunable = !event && !dets.some((d) => d.def.binary) && !!r.settings?.some((f) => f.key === 'threshold');
+    return { r, det, needs, priority, event, tunable, toggle: !!fx?.toggle, continuous: !!fx?.continuous, stackable: !!fx?.stackable, blocksOthers: !!fx?.blocksOthers, score: 0, info: null, aboveSince: null, cooldownUntil: 0, fired: 0, hold: 0 };
   }
 
   cfg(id) { return this.settings?.reactions?.[id] || {}; }
@@ -153,7 +158,7 @@ export class Engine {
   }
 
   // 各動作使用自己的維持時間，全域滑桿等比例調整
-  holdFor(st, frame) {
+  holdFor(st) {
     if (st.event) return 0;
     const base = (st.r.trigger.holdMs ?? HOLD_BASE_MS) * holdScale(this.settings);
     if (base === 0) return 0;
@@ -186,7 +191,7 @@ export class Engine {
       st.thr = c.threshold ?? 0.5;
       if (score >= st.thr) {
         st.aboveSince ??= now;
-        const need = this.holdFor(st, frame);
+        const need = this.holdFor(st);
         st.hold = need === 0 ? 1 : Math.min(1, (now - st.aboveSince) / need);
         if (now - st.aboveSince >= need && now >= st.cooldownUntil) ready.push(st);
       } else {
@@ -194,6 +199,7 @@ export class Engine {
         st.hold = 0;
       }
     }
+    if (!this.recording && !this.teaching) this._remember(frame, now);
     this._notify(frame, now);
     if (this.recording) return;
     // 持續型效果（龜派氣功）集氣中：只管它自己（推出去→發射、放掉→取消），別的反應都先不放
@@ -213,7 +219,7 @@ export class Engine {
       const cand = ready.filter((s) => s.stackable && !this.active.some((a) => a.st === s && a.phase === 'charge'));
       if (!cand.length) return;
       cand.sort((a, b) => b.priority - a.priority || b.score / b.thr - a.score / a.thr);
-      this.fire(cand[0].r.id, now);
+      this._fireByGesture(cand[0], now);
       return;
     }
     if (charging.length) return;
@@ -233,7 +239,19 @@ export class Engine {
       const rival = !pick.event && this.states.some((o) => o !== pick && o.priority > pick.priority && !o.event && this.cfg(o.r.id).enabled !== false && o.score >= o.thr * 0.6);
       if (rival) return;
     }
-    this.fire(pick.r.id, now);
+    this._fireByGesture(pick, now);
+  }
+
+  _remember(frame, now) {
+    const scores = {};
+    for (const st of this.states) if (this.cfg(st.r.id).enabled !== false) scores[st.r.id] = st.score;
+    this.history.push(now, featuresOf(frame), scores);
+  }
+
+  // 動作觸發的才記進歷史（測試按鈕直接叫 fire，不算）
+  _fireByGesture(st, now) {
+    const holdMs = this.holdFor(st);
+    if (this.fire(st.r.id, now)) this.history.trigger(st.r.id, now, holdMs);
   }
 
   _notify(frame, now) { for (const fn of this.listeners) { try { fn(frame, now); } catch (e) { console.warn('[reaction-cam] listener', e); } } }
@@ -370,7 +388,7 @@ export class Engine {
 
   recalibrate() { for (const st of this.states) st.det.reset?.(); }
 
-  // 「教它認我的動作」：先放鬆 relaxMs，再做動作 actMs，用兩段分數的中間值當門檻。
+  // 「教它認我的動作」（0.19.0 前提示寫死成挑眉）：先放鬆 relaxMs，再做動作 actMs，用兩段分數的中間值當門檻。
   // onStep(階段文字, 剩餘毫秒) 用來更新畫面提示。回傳新門檻（失敗回傳 null）。
   async teach(id, onStep, { relaxMs = 2500, actMs = 3000 } = {}) {
     const st = this.states.find((s) => s.r.id === id);
@@ -396,7 +414,7 @@ export class Engine {
         if (st.info && !st.info.calibrating) break;
       }
       const relax = await collect('放鬆，保持自然表情', relaxMs);
-      const act = await collect('現在挑起一邊眉毛，維持住！', actMs);
+      const act = await collect(`現在做「${st.r.name.split('→')[0].trim()}」，維持住！`, actMs);
       if (relax.length < 5 || act.length < 5) return null;
       const hi = relax[Math.floor(relax.length * 0.95)];
       const top = act[Math.floor(act.length * 0.8)];

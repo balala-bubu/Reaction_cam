@@ -46,6 +46,7 @@ function spinOf(H, now) {
 export default {
   name: 'summonHammer',
   needs: 'hands',
+  binary: true,    // 分數只有 0／1（握著沒有），調門檻沒有用
   fastHands: true, // 往下揮、甩鎚很快，手部模型每次都跑
   description: '召喚雷神之鎚：手臂伸出去、手掌正面張開停住 hold 毫秒＝鎚子飛過來握在手上；往下揮＝雷擊（info.strike）；舉過頭停 2 秒＝集雷（info.charged），再往下揮＝大雷擊；頭頂畫圈＝甩鎚（info.spinning），甩著張手＝丟出去打鏡頭再飛回來（info.throw）；握拳後張開停住＝放開（info.push）',
   params: {

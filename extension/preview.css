@@ -117,6 +117,7 @@ input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;padd
 .seg button.on{background:var(--main);border-color:var(--main);color:#fff}
 .seg3{grid-template-columns:1fr 1fr 1fr}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fb .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.fb button:disabled{opacity:.45;cursor:default}.fbs{color:var(--muted);font-size:13px;margin-top:6px}.fbpick:empty{display:none!important}
 .msg{font-size:13px;color:var(--deep);margin-top:8px;min-height:1em}
 .warn{background:#FFF4D6;color:#23263A;border-radius:10px;padding:8px 10px;font-size:12px;margin-top:8px}
 .steps{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}

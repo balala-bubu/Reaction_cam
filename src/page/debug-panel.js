@@ -2,6 +2,7 @@
 // Alt + Shift + R 顯示 / 隱藏。
 import { VERSION, msg } from '../lib/ext-id.js';
 import { h, css } from '../lib/dom.js';
+import { feedbackBox } from './feedback.js';
 
 const PANEL_CSS = `
   :host{all:initial}
@@ -20,9 +21,11 @@ const PANEL_CSS = `
   .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:#ffcc00}
   .nums{color:#aaa;font-variant-numeric:tabular-nums}
   .sl{display:flex;align-items:center;gap:6px;color:#bbb;margin-top:4px}.sl input{flex:1}
-  .btns{display:flex;gap:6px;margin-top:6px}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
   button{font:inherit;color:#fff;background:#3a3f4b;border:0;border-radius:6px;padding:3px 8px;cursor:pointer}
   button:hover{background:#4a5160}
+  button:disabled{opacity:.4;cursor:default}
+  .fb{margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.12)}.fbt{font-weight:600}.fbs{color:#aaa;margin-top:4px}.fbpick:empty{display:none}.fbpick .fbs{width:100%}
   .hint{color:#888;margin-top:8px}
   .msg{margin-top:6px;color:#ffd666;min-height:0}
 `;
@@ -30,13 +33,15 @@ const STATUS = { waiting: '等待載入', loading: '模型載入中…', ready: 
 const AUDIO = { idle: '尚未啟用', running: '執行中', suspended: '等你點一下頁面' };
 
 export function mountDebugPanel(app) {
-  let host = null, root = null, visible = false, timer = null;
+  let host = null, root = null, visible = false, timer = null, boxes = [];
 
   function build() {
     host = document.createElement('div');
     host.id = 'reaction-cam-debug';
     host.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483647;';
     root = host.attachShadow({ mode: 'open' });
+    const top = app.feedback ? feedbackBox(app.feedback) : null;
+    boxes = top ? [top] : [];
     const rows = app.engine.states.map(({ r }) =>
       h('div', { class: 'r', dataset: { id: r.id } },
         h('div', { class: 'hd' }, h('span', {}, h('input', { type: 'checkbox', class: 'on', title: '開／關這個反應' }), h('span', { class: 'name' }, r.name)), h('span', { class: 'sc' })),
@@ -46,6 +51,7 @@ export function mountDebugPanel(app) {
           h('label', { class: 'sl' }, '門檻 ', h('input', { type: 'range', min: '0.1', max: '1.5', step: '0.05' }), h('span', { class: 'tv' })),
           h('div', { class: 'btns' }, r.teach === false ? null : h('button', { 'data-act': 'teach' }, '教它認我的動作'), h('button', { 'data-act': 'fire' }, r.effect.type === 'dust' || r.effect.type === 'teleport' ? '測試（消失／回來）' : '測試觸發')),
           h('div', { class: 'msg' }))));
+    if (app.feedback) for (const el of rows) { const b = feedbackBox(app.feedback, el.dataset.id); b.row = el; boxes.push(b); el.querySelector('.more').append(b.el); }
     root.append(css(PANEL_CSS), h('div', { class: 'p' },
       h('div', { class: 'h' }, h('span', {}, `Reaction Cam ${VERSION}`), h('button', { class: 'x', title: '隱藏（Alt+Shift+R）' }, '✕')),
       h('div', { class: 's' }, '偵測器：', h('b', { class: 'det' })),
@@ -56,6 +62,7 @@ export function mountDebugPanel(app) {
         h('div', { class: 's' }, '消失特效：', h('b', { class: 'vst' })),
         h('div', { class: 'btns' }, h('button', { 'data-act': 'plate' }, '📷 拍背景（3 秒後）')),
         h('div', { class: 'msg vmsg' })),
+      top?.el,
       rows,
       h('div', { class: 'hint' }, '點反應名稱看細節與「教它認我的動作」· Alt+Shift+R 顯示/隱藏')));
     root.querySelector('.x').onclick = () => setVisible(false, true);
@@ -142,6 +149,7 @@ export function mountDebugPanel(app) {
       const vm = q('.vmsg');
       if (!vm.dataset.busy && !sc.captured) vm.textContent = sc.known < 0.97 ? '你身後的背景鏡頭還沒看過：先按「拍背景」再離開畫面 3 秒，消失時會乾淨很多' : '';
     }
+    for (const b of boxes) if (!b.row || b.row.classList.contains('open')) b.update();
     for (const st of e.states) {
       const el = root.querySelector(`.r[data-id="${st.r.id}"]`);
       if (!el) continue; // 0.12.0：自訂動作是後來加的，面板沒有那一列

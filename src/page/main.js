@@ -4,6 +4,7 @@ import { AudioMixer } from './audio-mixer.js';
 import { Engine } from './engine.js';
 import { wrapVideoTrack } from './video-pipeline.js';
 import { mountDebugPanel } from './debug-panel.js';
+import { Feedback } from './feedback.js';
 import { EXT_ID, VERSION, msg } from '../lib/ext-id.js';
 import { showConflictBanner } from './conflict-banner.js';
 
@@ -20,6 +21,7 @@ import { showConflictBanner } from './conflict-banner.js';
   window.__reactionCam = app; // 方便除錯：在 DevTools 輸入 __reactionCam.engine.fire('rock-eyebrow')
 
   // 選用功能（面板）：出錯也不能影響核心
+  try { app.feedback = new Feedback(app); } catch (e) { console.warn('[reaction-cam] 誤判回饋載入失敗', e); }
   let panel = { sync() {} };
   try { panel = mountDebugPanel(app); app.panel = panel; } catch (e) { console.warn('[reaction-cam] 面板載入失敗', e); }
   window.addEventListener('message', (ev) => {
