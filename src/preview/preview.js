@@ -25,8 +25,8 @@ const engine = () => app()?.engine;
 // ---------- 類別 ----------
 const CATS = [
   { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
-  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'armor', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
-  { id: 'person', sub: '人物', name: '特效', ids: ['snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
+  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
+  { id: 'person', sub: '人物', name: '特效', ids: ['armor', 'snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
   { id: 'custom', sub: '我的', name: '自訂', ids: [] },
 ];
 // 新增的內建反應沒寫進上面的話，放到「動作特效」
@@ -41,7 +41,7 @@ let catIdx = 0, dir = 1;
 let openId = null;     // 打開設定的反應 id（'new' = 新增自訂）
 
 const armorCard = {
-  id:'armor', name:'拍手兩下 → 鋼鐵人著裝（再拍兩下卸裝）', teach:false, effect:{type:'armor'},
+  id:'armor', name:'鋼鐵人 → 拍手兩下著裝，再拍兩下卸裝', teach:false, effect:{type:'armor'},
   settings:['body','head'].map((key,i)=>({
     key, type:'range', label:i?'頭盔大小':'全身裝甲大小', min:80, max:i?140:155,
     step:1, default:i?110:116, fmt:v=>v+'%'
