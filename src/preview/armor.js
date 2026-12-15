@@ -11,6 +11,66 @@ const angle = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const clamp = T.MathUtils.clamp;
 const ease = (n) => T.MathUtils.smoothstep(n,0,1);
 
+// Assign each detection once, by wrist proximity in unmirrored camera space.
+function matchHands(hands, wrists, width, w, h) {
+  const candidates=[];
+  for(const {pts} of hands || []){
+    if(!pts || pts.length<63)continue;
+    const points=Array.from({length:21},(_,i)=>vec(pts[i*3]*w,(1-pts[i*3+1])*h,pts[i*3+2]*w));
+    if(points.some(p=>!Number.isFinite(p.x+p.y+p.z)))continue;
+    const span=points[5].distanceTo(points[17]);
+    if(span<width*.045 || span>width*.85)continue;
+    wrists.forEach((p,i)=>{
+      if(!p)return;
+      const d=Math.hypot(p.x-points[0].x,p.y-points[0].y);
+      if(d<width*.38)candidates.push({d,i,points});
+    });
+  }
+  const result=[];
+  for(const {i,points} of candidates.sort((a,b)=>a.d-b.d)){
+    if(!result[i]&&!result.includes(points))result[i]=points;
+  }
+  return result;
+}
+
+function makeGloves(scene){
+  // Four overlapping palm plates and fifteen articulated segments per hand.
+  const plates=new T.InstancedMesh(new T.SphereGeometry(1,12,8),
+    new T.MeshStandardMaterial({metalness:.78,roughness:.32}),38);
+  plates.frustumCulled=false;
+  plates.count=0;
+  scene.add(plates);
+  const red=new T.Color(0xa91815), gold=new T.Color(0xe1a849);
+  const part=new T.Object3D(), axis=vec(0,1);
+  function segment(a,b,r,color){
+    const delta=b.clone().sub(a), len=delta.length();
+    part.position.copy(a).lerp(b,.5);
+    part.scale.set(r,len*.5+r*.64,r*.85);
+    part.quaternion.setFromUnitVectors(axis,len>0?delta.normalize():axis);
+    part.updateMatrix();
+    plates.setColorAt(plates.count,color);
+    plates.setMatrixAt(plates.count++,part.matrix);
+  }
+  return {
+    reset(){plates.count=0;plates.visible=false;},
+    draw(points,scale){
+      const span=points[5].distanceTo(points[17]);
+      const p=points.map(v=>vec(v.x,v.y,scale*.32-(v.z-points[0].z)));
+      for(const base of [5,9,13,17]){
+        const start=p[0].clone().addScaledVector(p[17].clone().sub(p[5]),(base-11)/20);
+        segment(start,p[base],span*.26,red);
+      }
+      for(const base of [1,5,9,13,17]){
+        for(let j=0;j<3;j++){
+          segment(p[base+j],p[base+j+1],span*(base===1?.18:base===17?.12:.145)*(1-j*.07),j===1?gold:red);
+        }
+      }
+      plates.visible=true;
+      plates.instanceMatrix.needsUpdate=plates.instanceColor.needsUpdate=true;
+    }
+  };
+}
+
 export function mountArmor(video, engine, config) {
   const button=(label,style)=>{
     const el=document.createElement('button');
@@ -26,6 +86,7 @@ export function mountArmor(video, engine, config) {
   visor.hidden=launch.hidden=true;
   let generation=0;
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
+  let gloves, liners;
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,6 +156,11 @@ export function mountArmor(video, engine, config) {
     const gltf = await fetchModel();
     const gl = new T.WebGLRenderer({alpha:true,antialias:true});
     scene = new T.Scene();
+    gloves=makeGloves(scene);
+    liners=new T.InstancedMesh(new T.SphereGeometry(1,16,12),
+      new T.MeshStandardMaterial({color:0x412529,metalness:.65,roughness:.46}),12);
+    liners.frustumCulled=false;
+    scene.add(liners);
     const env = new RoomEnvironment(), pm = new T.PMREMGenerator(gl);
     scene.environment = pm.fromScene(env).texture;
     scene.environmentIntensity = 1.5;
@@ -193,7 +259,14 @@ export function mountArmor(video, engine, config) {
     if(!fx.canvas.hidden)fx.clearRect(0,0,w,h);
     fx.canvas.hidden=true;
     opening=clamp(opening+(opened?1:-1)*dt/850,0,1);
-    for(const {group} of Object.values(nodes)) group.visible=false;
+    gloves.reset();
+    liners.count=0;
+    liners.visible=false;
+    for(const {group,mesh} of Object.values(nodes)){
+      group.visible=false;
+      group.matrixAutoUpdate=true;
+      mesh.visible=true;
+    }
     const point=(i,face=false)=>{
       const a=face?frame.face?.pts:frame.pose?.pts,k=i*(face?3:4),key=face?100+i:i;
       if(!a||(!face&&a[k+3]<.45)||!Number.isFinite(a[k]+a[k+1])) {smooth[key]=null;return null;}
@@ -261,21 +334,47 @@ export function mountArmor(video, engine, config) {
     if(ready && width>1){
       const mid=left.clone().lerp(right,.5),rot=angle(right,left),scale=width/.5*config().body/100;
       for(const name of ['Chest','Abdomen','Back','Neck','Pelvis'])place(name,vec(0,1.48),mid,scale,rot,({Chest:.29,Abdomen:.21,Back:.12,Neck:.36,Pelvis:.08})[name],name==='Back'?-1:1);
+      const wrists=[point(15),point(16)];
+      const hands=elapsed===null && progress>.43 && now-seen<180
+        ? matchHands(frame.hands,wrists,width,w,h) : [];
       for(const [side,id,prefix,shoulder] of [[1,13,'L',left],[-1,14,'R',right]]){
         place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07);
         const fallback=(p,x,y)=>p.clone().add(vec(x*side*scale,y*scale));
         const elbow=point(id)??fallback(shoulder,.12,-.26);
-        const wrist=point(id+2)??fallback(elbow,.07,-.25);
+        const index=id-13, key=600+index;
+        const raw=hands[index];
+        if(!raw)smooth[key]=null;
+        else if(!smooth[key])smooth[key]=raw;
+        else raw.forEach((p,i)=>smooth[key][i].lerp(p,1-Math.exp(-dt/35)));
+        const hand=smooth[key];
+        const wrist=hand?vec(hand[0].x,hand[0].y):wrists[index]??fallback(elbow,.07,-.25);
         function limb(name,a,b,start,end,delay){
           if(!a||!b)return;
           const len=a.distanceTo(b);
           if(len<width*.1||len>width*1.3)return;
-          const size=clamp(len/start.distanceTo(end)*config().body/106,scale*.65,scale*1.2);
+          const size=len/start.distanceTo(end);
           place(prefix+name,start,a,size,angle(a,b)-angle(start,end),delay,side,scale*.14);
+          // Stretch along the projected bone only. Keep the proximal pivot fixed.
+          const g=nodes[prefix+name].group;
+          if(g.visible && progress>=delay+.375 && elapsed===null){
+            const theta=angle(a,b);
+            const thickness=clamp(scale/size,.55,3);
+            g.updateMatrix();
+            g.matrixAutoUpdate=false;
+            g.matrix.premultiply(new T.Matrix4().makeTranslation(a.x,a.y,scale*.14)
+              .multiply(new T.Matrix4().makeRotationZ(theta))
+              .multiply(new T.Matrix4().makeScale(1.04,thickness,thickness))
+              .multiply(new T.Matrix4().makeRotationZ(-theta))
+              .multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-scale*.14)));
+          }
         }
         limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12);
         limb('Forearm',elbow,wrist,vec(.45*side,1.28),vec(.635*side,1.10),0);
         place(prefix+'Hand',vec(.635*side,1.1),wrist,scale,angle(elbow,wrist)-angle(vec(0,0),vec(.185*side,-.18)),.05,side,scale*.14);
+        if(hand){
+          nodes[prefix+'Hand'].mesh.visible=false;
+          gloves.draw(hand,scale);
+        }
         const hip=point(id+10)??fallback(mid,.115,-.56);
         const knee=point(id+12)??fallback(hip,0,-.37);
         const ankle=point(id+14)??fallback(knee,0,-.37);
@@ -283,6 +382,29 @@ export function mountArmor(video, engine, config) {
         limb('Thigh',hip,knee,joint(.92),joint(.55),.14);
         limb('Shin',knee,ankle,joint(.55),joint(.18),.07);
         place(prefix+'Foot',joint(.18),ankle,scale,0,.02,side);
+        // Recessed joint liners bridge the tracked hips and shoulders to the rigid torso.
+        function liner(p,r,z,first,second,delay,local){
+          if(elapsed!==null || progress<delay+.34+(side<0?.035:0) ||
+             !nodes[first==='Pelvis'?first:prefix+first].group.visible || !nodes[prefix+second].group.visible)return;
+          const end=local ? local.multiplyScalar(scale).applyAxisAngle(vec(0,0,1),rot).add(mid) : p;
+          const span=end.distanceTo(p);
+          if(span>width*.48)return;
+          const part=new T.Object3D();
+          part.position.copy(p).lerp(end,.5);
+          part.position.z=z*scale;
+          part.rotation.z=angle(p,end);
+          part.scale.set(span*.5+r*scale,r*scale,r*scale*.76);
+          part.updateMatrix();
+          liners.setMatrixAt(liners.count++,part.matrix);
+          liners.visible=true;
+          liners.instanceMatrix.needsUpdate=true;
+        }
+        liner(shoulder,.069,.055,'Shoulder','UpperArm',.32,vec(.25*side,0));
+        liner(elbow,.052,.105,'UpperArm','Forearm',.12);
+        liner(wrist,.042,.115,'Forearm','Hand',.05);
+        liner(hip,.078,.035,'Pelvis','Thigh',.14,vec(.115*side,-.56));
+        liner(knee,.06,.10,'Thigh','Shin',.14);
+        liner(ankle,.045,.06,'Shin','Foot',.07);
       }
       if(!(a&&b&&nose&&eyes&&a.distanceTo(b)>1)){
         for(const n of ['Helmet','Visor'])place(n,vec(0,1.48),mid,scale,rot,n==='Helmet'?.41:.66,0,scale*.14);
