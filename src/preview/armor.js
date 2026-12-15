@@ -11,16 +11,20 @@ const angle = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const clamp = T.MathUtils.clamp;
 const ease = (n) => T.MathUtils.smoothstep(n,0,1);
 
-export function mountArmor(video, engine) {
-  const bar = document.createElement('div');
-  bar.className = 'armor-bar';
-  bar.innerHTML = `<button class="ctl">全身裝甲試穿</button>
-    <button class="ctl" hidden>卸裝</button><button class="ctl" hidden>開啟面罩</button>
-    <label hidden>胸甲 <input type="range" min="80" max="135" value="106"></label>
-    <label hidden>頭盔 <input type="range" min="80" max="140" value="110"></label>
-    <button class="ctl" hidden>起飛</button><small role="status"></small>`;
-  document.getElementById('controls').after(bar);
-  const [start, wear, visor, body, head, launch, status] = bar.children;
+export function mountArmor(video, engine, config) {
+  const button=(label,style)=>{
+    const el=document.createElement('button');
+    el.className=style;
+    el.textContent=label;
+    return el;
+  };
+  const start=button('測試觸發','primary');
+  const visor=button('開啟面罩','ghost'), launch=button('起飛','ghost');
+  const status=document.createElement('div');
+  status.className='msg';
+  status.setAttribute('role','status');
+  visor.hidden=launch.hidden=true;
+  let generation=0;
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
@@ -40,9 +44,9 @@ export function mountArmor(video, engine) {
   function toggle() {
     resetControls();
     video.style.translate=""; elapsed=null; launch.disabled=true; dressed = !dressed;
-    wear.textContent = dressed ? '卸裝' : '著裝';
+    start.textContent=dressed?'卸裝':'測試觸發';
   }
-  wear.onclick = toggle;
+
   visor.onclick = () => {
     opened = !opened;
     visor.textContent = opened ? '關閉面罩' : '開啟面罩';
@@ -82,39 +86,47 @@ export function mountArmor(video, engine) {
     enabled=engine.armorPreview=false;
     cancelAnimationFrame(raf);
     if(renderer) renderer.domElement.hidden=true;
-    for(const el of [wear,visor,body,head,launch]) el.hidden=true;
+    for(const el of [visor,launch]) el.hidden=true;
     video.style.translate=""; elapsed=null; ready=false; launch.disabled=true;
     if(fx)fx.canvas.hidden=true;
     frame=null; smooth=[]; progress=opening=0;
-    start.textContent='全身裝甲試穿'; status.textContent='';
+    generation++; clap=doubleClap(); start.textContent='測試觸發'; status.textContent='';
   }
+  clap=doubleClap();
   video.addEventListener('emptied',stop);
   start.onclick=async()=>{
-    if(enabled) return stop();
+    if(!engine.armorListening){status.textContent='請先勾選鋼鐵人特效';return;}
+    if(enabled) return toggle();
+    const ticket=generation;
     if(!video.srcObject) {status.textContent='請先開啟鏡頭'; return;}
     start.disabled=true;
     try {
       status.textContent='載入裝甲…';
       if(!renderer) await load();
+      if(ticket!==generation)return;
       if(!video.srcObject) return stop();
       enabled=engine.armorPreview=true;
-      for(const el of [wear,visor,body,head,launch]) el.hidden=false;
-      start.textContent='結束試穿';
+      for(const el of [visor,launch]) el.hidden=false;
+
       opened=false; visor.textContent='開啟面罩';
-      dressed=false; toggle(); clap=doubleClap(); previous=performance.now();
+      dressed=false; toggle(); previous=performance.now();
       raf=requestAnimationFrame(draw);
     } catch(e) {
       stop(); status.textContent='無法載入裝甲，請確認 WebGL 與模型檔'; console.warn(e);
     } finally {start.disabled=false;}
   };
   engine.listeners.add(f=>{
-    if(!enabled) return;
+    if(!enabled && !engine.armorListening) return;
     const now=performance.now();
-    frame=f; seen=now;
+    if(enabled){frame=f; seen=now;}
     const p=f.pose?.pts,w=video.videoWidth,h=video.videoHeight;
     const dist=(i,j)=>Math.hypot((p[i*4]-p[j*4])*w,(p[i*4+1]-p[j*4+1])*h);
     const valid=p&&[11,12,15,16].every(i=>p[i*4+3]>.5);
-    if(elapsed!==null)return;
+    if(elapsed!==null || !video.srcObject || !engine.enabled)return;
+    if(!enabled){
+      if(!start.disabled && clap(valid?dist(15,16)/dist(11,12):NaN,now))start.click();
+      return;
+    }
     if(clap(valid?dist(15,16)/dist(11,12):NaN,now)) toggle();
     if(dressed && progress===1 && w && h){
       interaction=controls(f,w,h,now);
@@ -182,7 +194,7 @@ export function mountArmor(video, engine) {
       }
     }
     if(ready && width>1){
-      const mid=left.clone().lerp(right,.5),rot=angle(right,left),scale=width/.5*body.firstElementChild.value/100;
+      const mid=left.clone().lerp(right,.5),rot=angle(right,left),scale=width/.5*config().body/100;
       for(const name of ['Chest','Abdomen','Back','Neck','Pelvis'])place(name,vec(0,1.48),mid,scale,rot,({Chest:.29,Abdomen:.21,Back:.12,Neck:.36,Pelvis:.08})[name],name==='Back'?-1:1);
       for(const [side,id,prefix,shoulder] of [[1,13,'L',left],[-1,14,'R',right]]){
         place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07);
@@ -215,7 +227,7 @@ export function mountArmor(video, engine) {
       const d=a.distanceTo(b),center=a.clone().lerp(b,.5),roll=angle(a,b);
       const yaw=clamp((nose.x-center.x)/d*1.7,-.75,.75);
       const pitch=clamp(((eyes.y-nose.y)/d-.21)*2.4,-.55,.55);
-      const size=d/.17*head.firstElementChild.value/100/Math.max(.84,Math.cos(yaw));
+      const size=d/.17*config().head/100/Math.max(.84,Math.cos(yaw));
       for(const n of ['Helmet','Visor'])place(n,vec(0,1.71,.025),center,size,roll,n==='Helmet'?.41:.66,0,size*.14,yaw,pitch);
     }
     {
@@ -237,4 +249,10 @@ export function mountArmor(video, engine) {
     status.textContent=interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
     if(!canvas.hidden)renderer.render(scene,camera);
   }
+  return {start,visor,launch,status,sync(){
+    const on=config().enabled!==false;
+    if(!on && engine.armorListening)stop();
+    if(on && !engine.armorListening)status.textContent='';
+    engine.armorListening=on;
+  }};
 }
