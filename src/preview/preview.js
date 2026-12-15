@@ -25,13 +25,13 @@ const engine = () => app()?.engine;
 // ---------- 類別 ----------
 const CATS = [
   { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
-  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
+  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'armor', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
   { id: 'person', sub: '人物', name: '特效', ids: ['snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
   { id: 'custom', sub: '我的', name: '自訂', ids: [] },
 ];
 // 新增的內建反應沒寫進上面的話，放到「動作特效」
 for (const r of reactions) if (!CATS.some((c) => c.ids.includes(r.id))) CATS[1].ids.push(r.id);
-const ICON = { 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
+const ICON = { armor: '🦾', 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
   kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', mjolnir: '🔨', fireworks: '🎆', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
   'snap-vanish': '🫰', 'teleport-vanish': '✨', 'head-bonk': '🔨', 'shadow-clone': '👥' };
 
@@ -40,7 +40,14 @@ let shown = null;      // 補上素材資料夾之後（顯示縮圖用）
 let catIdx = 0, dir = 1;
 let openId = null;     // 打開設定的反應 id（'new' = 新增自訂）
 
-const allReactions = () => [...reactions, ...(S?.custom || []).map(makeCustomReaction)];
+const armorCard = {
+  id:'armor', name:'拍手兩下 → 鋼鐵人', teach:false, effect:{type:'armor'},
+  settings:['body','head'].map((key,i)=>({
+    key, type:'range', label:i?'頭盔':'胸甲', min:80, max:i?140:135,
+    step:1, default:i?110:106, fmt:v=>v+'%'
+  }))
+};
+const allReactions = () => [armorCard, ...reactions, ...(S?.custom || []).map(makeCustomReaction)];
 const R = (id) => allReactions().find((r) => r.id === id);
 const C = (id) => S.reactions[id] || (S.reactions[id] = { enabled: true });
 const splitName = (r) => { const [a, b] = r.name.split('→').map((x) => x.trim()); return { action: a, result: b || '' }; };
@@ -59,7 +66,7 @@ async function save(mut) {
 }
 let savedT = null;
 function flashSaved(t) { const e = $('saved'); e.textContent = '✓ ' + t; e.classList.add('show'); clearTimeout(savedT); savedT = setTimeout(() => e.classList.remove('show'), 1800); }
-async function refreshShown() { shown = await withBundled(S); }
+async function refreshShown() { armor.sync(); shown = await withBundled(S); }
 const imgOf = (id) => shown?.reactions?.[id]?.image || S.reactions[id]?.image || null;
 
 // ---------- 畫面轉場 ----------
@@ -258,16 +265,21 @@ function renderDetail() {
       else if (!res.ok) msg.textContent = `動作前後差不多（${res.relax.toFixed(2)} → ${res.act.toFixed(2)}），動作大一點再試一次`;
       else { await save((s) => { s.reactions[r.id] = { ...s.reactions[r.id], threshold: res.threshold }; }); msg.textContent = `學好了：門檻設為 ${res.threshold.toFixed(2)}`; renderDetail(); }
     } }, '教它認我的動作'));
+  const suit=r.id==='armor';
+  if(suit)acts.replaceChildren(armor.start,armor.visor,armor.launch);
   const panel = h('div', { class: 'panel' },
     h('button', { class: 'back', onclick: closeDetail }, '‹ 返回'),
+    suit ? h('div',{class:'hero'},check(r.id),thumb(r.id,r)) :
     h('div', { class: 'hero editable', title: '點一下編輯彈出圖片的大小與位置', onclick: (e) => { if (!e.target.closest('.chk')) openViewModal(r); } }, check(r.id), thumb(r.id, r), h('span', { class: 'edit-tag' }, '✎ 編輯大小')),
     h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
     h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
-    acts, msg,
+    acts, suit ? armor.status : msg,
+    suit ? h('div',{class:'psub'},'試鏡限定。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，攤掌發光、握拳熄滅。') : null,
     cust ? customFields(cust) : null,
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);
-  showHud(r.id);
+  if(suit)$('hud').hidden=true;
+  else showHud(r.id);
 }
 
 function customFields(cust) {
@@ -605,7 +617,7 @@ syncControls();
 
 const showLab = motionLab(engine(), $('v'), () => S);
 mountSkeleton($('v'), engine(), () => S?.previewSkeleton);
-mountArmor($('v'), engine());
+const armor=mountArmor($('v'),engine(),()=>C('armor'));
 
 // ---------- 開始 ----------
 chrome.storage.local.get(STORAGE_KEY, async (res) => {
