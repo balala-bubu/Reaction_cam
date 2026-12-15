@@ -13,6 +13,9 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 cpSync('extension', out, { recursive: true });
+// Ship only the articulated preview asset. The source rig stays in the repository.
+rmSync(`${out}/models/armor-fit.glb`, { force: true });
+cpSync('assets/armor/ArmorVisor.glb', `${out}/models/ArmorVisor.glb`);
 cpSync('node_modules/@mediapipe/tasks-vision/wasm', `${out}/wasm`, { recursive: true });
 // 只留非 module 版的 wasm（FilesetResolver 預設用這個），省一半體積
 for (const f of ['vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) rmSync(`${out}/wasm/${f}`, { force: true });
