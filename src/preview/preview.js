@@ -274,7 +274,7 @@ function renderDetail() {
     h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
     h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
     acts, suit ? armor.status : msg,
-    suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，攤掌發光、握拳熄滅。') : null,
+    suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，手掌張開朝鏡頭停一下會發射掌心炮，一直張著會連發，握拳或放下就停。') : null,
     cust ? customFields(cust) : null,
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);

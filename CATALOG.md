@@ -65,7 +65,7 @@
 | mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 32；`throwMs`：丟出去到飛回手上要多久（毫秒），預設 1500 |
 | fireworks | 放煙火：畫面變成夜晚，從畫面底部升空一整場 5 秒的煙火秀（菊花、垂柳、星塵、二次爆裂），煙火在你後面的天空綻放，顏色照亮人和房間 | `count`：煙火數量 4～36，預設 18（越多越熱鬧也越吃效能）；`night`：畫面變暗的程度 0～1，預設 0.8；`light`：煙火照亮畫面的強度 0～2，預設 1；`res`：煙火渲染寬度（像素），預設 960（電腦慢可以調低） |
 
-內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike、fireworks
+內建合成音效（fallbackSound）：palmCharge、palmBlast、bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike、fireworks
 
 ## 反應 reactions/
 

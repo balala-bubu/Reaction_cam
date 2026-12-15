@@ -30,9 +30,17 @@ export function armorControls(){
         for(const i of [127,356])nearest=Math.min(nearest,dist(q(8),f(i))/width);
       }
       const cross=(index.x-wrist.x)*(pinky.y-wrist.y)-(index.y-wrist.y)*(pinky.x-wrist.x);
-      const sign=hand.side==='Left'?-1:hand.side==='Right'?1:0;
+      // 手背朝鏡頭時模型的左右標籤會標反 → 先看離身體哪個手腕近（15 左、16 右），沒有才用標籤（'Left'＝真正的右手）
+      const near=[15,16].map(i=>p&&pose[4*i+3]>.5?dist(p(i),wrist):Infinity);
+      const body=Math.min(...near)<size*1.5 ? (near[0]<near[1]?1:-1) : 0;
+      const sign=body || (hand.side==='Left'?-1:hand.side==='Right'?1:0);
       if(sign*cross>.34*size*size && [8,12,16,20].filter(extended).length>=3){
-        palms.push({...mid(wrist,q(9)),r:size*.42});
+        // 掌心法線在畫面上的分量：0＝正對鏡頭，越大越往旁邊（發射方向）
+        const z=i=>(hand.pts[i*3+2]-hand.pts[2])*w;
+        const u={x:index.x-wrist.x,y:index.y-wrist.y,z:z(5)}, v={x:pinky.x-wrist.x,y:pinky.y-wrist.y,z:z(17)};
+        const n={x:(u.y*v.z-u.z*v.y)*-sign,y:(u.z*v.x-u.x*v.z)*-sign,z:cross};
+        const len=Math.hypot(n.x,n.y,n.z)||1;
+        palms.push({...mid(wrist,q(9)),r:size*.42,side:sign,dx:n.x/len,dy:n.y/len});
       }
     }
     // Require an approach, short contact and visible withdrawal.
@@ -64,13 +72,13 @@ export function armorControls(){
       dist(p(15+i),p(23+i))<.42*span &&
       (p(13+i).x-p(15+i).x)*(i?-1:1)>.16*span);
     hips=stance?(hips??now):null;
-    return {tap,palms,show:hips!==null&&now-hips>=450,
+    return {tap,palms,nearFace:nearest<.29,show:hips!==null&&now-hips>=450,
       eyes:width>10 && now<lightUntil?[mid(f(33),f(133)),mid(f(362),f(263))]:[],width};
   };
 }
 
 export function drawControls(c,state,now,closed,reduced){
-  const {palms,show,eyes,width}=state;
+  const {palms,show,eyes,width}=state; // palms 的位置由 armor.js 換成每格平滑過的
   if(!show&&!palms.length&&!(closed&&eyes.length))return;
   c.canvas.hidden=false;
   c.save();

@@ -1,5 +1,36 @@
 // 內建合成音效（沒上傳音檔時用）。全部用 Web Audio 現場合成，不含任何外部音檔。
 export const builtinSounds = {
+  // 掌心炮集氣（0.18.0）：往上爬升的電流嗡聲，0.75 秒
+  palmCharge(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 0.75);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let a = 0, b = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, q = t / 0.75, f = 180 + 1300 * q * q;
+      a += (2 * Math.PI * f) / sr; b += (2 * Math.PI * f * 1.505) / sr;
+      const env = Math.min(1, t / 0.05) * (0.25 + 0.75 * q) * Math.min(1, (0.75 - t) / 0.02);
+      d[i] = Math.tanh(Math.sin(a + 0.8 * Math.sin(b)) + 0.35 * Math.sin(b)) * (0.8 + 0.2 * Math.sin(2 * Math.PI * 46 * t)) * env * 0.42;
+    }
+    return buf;
+  },
+  // 掌心炮發射（0.18.0）：低頻重擊＋往下掃的能量聲＋氣流尾音，0.9 秒
+  palmBlast(ctx) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 0.9);
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let p = 0, k = 0, lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      p += (2 * Math.PI * (1500 * Math.exp(-t * 11) + 140)) / sr;
+      k += (2 * Math.PI * (130 * Math.exp(-t * 18) + 42)) / sr;
+      lp += ((Math.random() * 2 - 1) - lp) * (0.5 * Math.exp(-t * 5) + 0.04);
+      const zap = Math.sin(p + 1.6 * Math.sin(p * 0.5)) * Math.exp(-t * 7);
+      const thump = Math.sin(k) * Math.exp(-t * 9) * 1.4;
+      d[i] = Math.tanh((zap * 0.8 + thump + lp * 2 * Math.exp(-t * 4.5)) * Math.min(1, t / 0.003) * 1.4) * Math.min(1, (0.9 - t) / 0.08) * 0.85;
+    }
+    return buf;
+  },
   // 泡泡破掉（0.10.5）：「啵」：很短的音高往下掉的正弦＋一點點細碎的水聲，0.16 秒
   bubblePop(ctx) {
     const sr = ctx.sampleRate, len = Math.floor(sr * 0.16);

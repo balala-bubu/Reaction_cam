@@ -1,6 +1,7 @@
 # 全身裝甲素材
 
 - [ArmorVisor-lite.glb](ArmorVisor-lite.glb) 是出貨用壓縮版（貼圖轉 WebP、去重、頂點量化，4 MB；建置時複製成 models/ArmorVisor.glb）。
+- 出貨版的 LHand／RHand 另外帶手指骨架權重（取自 ironman_mua3.glb，`scripts/armor-hand-skin.mjs` 產生）；重做壓縮後要再跑一次。
 - [ArmorVisor.glb](ArmorVisor.glb) 是壓縮前的來源檔，包含 21 個獨立剛性部件，面罩與頭盔分開。無骨架、無內建動畫。
 - [ironman_mua3.glb](ironman_mua3.glb) 是原始全身模型，含 119 個骨架關節。骨架尚未綁到分件版。
 - [試鏡輕量版](../../extension/models/armor-fit.glb) 仍用於上身試穿。這個資料夾不會自動打包進擴充功能或網站。

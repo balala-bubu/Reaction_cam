@@ -5,6 +5,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fly, capturePose } from './flight-rig.js';
 import { duration, plume } from './flight.js';
 import { doubleClap } from './clap.js';
+import { makeHand } from './armor-hands.js';
+import { palmBlast, drawBlast } from './palm-blast.js';
+import { builtinSounds } from '../effects/sounds.js';
 
 const vec = (x,y,z=0) => new T.Vector3(x,y,z);
 const angle = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
@@ -33,44 +36,6 @@ function matchHands(hands, wrists, width, w, h) {
   return result;
 }
 
-function makeGloves(scene){
-  // Four overlapping palm plates and fifteen articulated segments per hand.
-  const plates=new T.InstancedMesh(new T.SphereGeometry(1,12,8),
-    new T.MeshStandardMaterial({metalness:.78,roughness:.32}),38);
-  plates.frustumCulled=false;
-  plates.count=0;
-  scene.add(plates);
-  const red=new T.Color(0xa91815), gold=new T.Color(0xe1a849);
-  const part=new T.Object3D(), axis=vec(0,1);
-  function segment(a,b,r,color){
-    const delta=b.clone().sub(a), len=delta.length();
-    part.position.copy(a).lerp(b,.5);
-    part.scale.set(r,len*.5+r*.64,r*.85);
-    part.quaternion.setFromUnitVectors(axis,len>0?delta.normalize():axis);
-    part.updateMatrix();
-    plates.setColorAt(plates.count,color);
-    plates.setMatrixAt(plates.count++,part.matrix);
-  }
-  return {
-    reset(){plates.count=0;plates.visible=false;},
-    draw(points,scale){
-      const span=points[5].distanceTo(points[17]);
-      const p=points.map(v=>vec(v.x,v.y,scale*.32-(v.z-points[0].z)));
-      for(const base of [5,9,13,17]){
-        const start=p[0].clone().addScaledVector(p[17].clone().sub(p[5]),(base-11)/20);
-        segment(start,p[base],span*.26,red);
-      }
-      for(const base of [1,5,9,13,17]){
-        for(let j=0;j<3;j++){
-          segment(p[base+j],p[base+j+1],span*(base===1?.18:base===17?.12:.145)*(1-j*.07),j===1?gold:red);
-        }
-      }
-      plates.visible=true;
-      plates.instanceMatrix.needsUpdate=plates.instanceColor.needsUpdate=true;
-    }
-  };
-}
-
 export function mountArmor(video, engine, config) {
   const button=(label,style)=>{
     const el=document.createElement('button');
@@ -86,7 +51,9 @@ export function mountArmor(video, engine, config) {
   visor.hidden=launch.hidden=true;
   let generation=0;
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
-  let gloves, liners;
+  let hands3d, liners;
+  let blast=palmBlast(), shots=[], chargeSound={};
+  const sounds={}, held=[];
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -129,9 +96,25 @@ export function mountArmor(video, engine, config) {
     launch.disabled=true;
   };
   let controls=armorControls(), interaction;
+  function play(name){
+    try{
+      sounds[name]??=builtinSounds[name](engine.mixer.ensure());
+      return engine.mixer.play(sounds[name]);
+    }catch(e){console.warn('掌心炮音效播不出來',e);}
+  }
+  function hush(side){
+    try{chargeSound[side]?.stop();}catch{/* 已經播完 */}
+    delete chargeSound[side];
+  }
+  function recoil(){
+    if(reduced.matches)return;
+    video.parentElement.animate?.([0,7,-6,4,-3,0].map((y,i)=>({translate:`${i%2?-y*.6:y*.5}px ${y}px`,scale:'1.02'})),{duration:260});
+  }
   function resetControls(){
     controls=armorControls();
     interaction=null;
+    blast=palmBlast(); shots=[];
+    for(const side of Object.keys(chargeSound))hush(side);
   }
   function toggle() {
     resetControls();
@@ -156,7 +139,6 @@ export function mountArmor(video, engine, config) {
     const gltf = await fetchModel();
     const gl = new T.WebGLRenderer({alpha:true,antialias:true});
     scene = new T.Scene();
-    gloves=makeGloves(scene);
     liners=new T.InstancedMesh(new T.SphereGeometry(1,16,12),
       new T.MeshStandardMaterial({color:0x412529,metalness:.65,roughness:.46}),12);
     liners.frustumCulled=false;
@@ -168,6 +150,8 @@ export function mountArmor(video, engine, config) {
     camera = new T.OrthographicCamera(0,1,1,0,.1,10000);
     camera.position.z=5000;
     nodes = {};
+    gltf.scene.updateMatrixWorld(true);
+    hands3d=[1,-1].map(side=>makeHand(scene,gltf.scene.getObjectByName(side>0?'LHand':'RHand'),side));
     for (const mesh of [...gltf.scene.children]) {
       const group = new T.Group();
       group.add(mesh);
@@ -239,6 +223,13 @@ export function mountArmor(video, engine, config) {
     if(dressed && progress===1 && w && h){
       interaction=controls(f,w,h,now);
       if(interaction.tap)visor.click();
+      const result=blast(interaction.palms,now,interaction.nearFace);
+      shots=result.guns;
+      for(const {type,side} of result.events){
+        hush(side);
+        if(type==='charge')chargeSound[side]=play('palmCharge');
+        if(type==='fire'){play('palmBlast');recoil();}
+      }
     }
   });
 
@@ -259,7 +250,7 @@ export function mountArmor(video, engine, config) {
     if(!fx.canvas.hidden)fx.clearRect(0,0,w,h);
     fx.canvas.hidden=true;
     opening=clamp(opening+(opened?1:-1)*dt/850,0,1);
-    gloves.reset();
+    for(const hand of hands3d)hand.hide();
     liners.count=0;
     liners.visible=false;
     for(const {group,mesh} of Object.values(nodes)){
@@ -342,10 +333,20 @@ export function mountArmor(video, engine, config) {
         const fallback=(p,x,y)=>p.clone().add(vec(x*side*scale,y*scale));
         const elbow=point(id)??fallback(shoulder,.12,-.26);
         const index=id-13, key=600+index;
-        const raw=hands[index];
-        if(!raw)smooth[key]=null;
-        else if(!smooth[key])smooth[key]=raw;
-        else raw.forEach((p,i)=>smooth[key][i].lerp(p,1-Math.exp(-dt/35)));
+        const raw=hands[index], body=wrists[index];
+        if(raw){
+          if(!smooth[key])smooth[key]=raw;
+          else raw.forEach((p,i)=>smooth[key][i].lerp(p,1-Math.exp(-dt/35)));
+          held[index]={at:now,offset:body&&smooth[key][0].clone().sub(body)};
+        }else if(smooth[key]){
+          // 手部模型偶爾漏一兩格：沿用剛才的手勢、跟著身體的手腕走，手才不會一直閃
+          const last=held[index];
+          if(elapsed!==null || !last || now-last.at>400)smooth[key]=null;
+          else if(body&&last.offset){
+            const move=body.clone().add(last.offset).sub(smooth[key][0]).setZ(0);
+            for(const p of smooth[key])p.add(move);
+          }
+        }
         const hand=smooth[key];
         const wrist=hand?vec(hand[0].x,hand[0].y):wrists[index]??fallback(elbow,.07,-.25);
         function limb(name,a,b,start,end,delay){
@@ -371,9 +372,13 @@ export function mountArmor(video, engine, config) {
         limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12);
         limb('Forearm',elbow,wrist,vec(.45*side,1.28),vec(.635*side,1.10),0);
         place(prefix+'Hand',vec(.635*side,1.1),wrist,scale,angle(elbow,wrist)-angle(vec(0,0),vec(.185*side,-.18)),.05,side,scale*.14);
-        if(hand){
+        // 抓到手：同一隻模型手改用骨架，手指跟著彎；沒抓到就用原本的姿勢
+        if(hand && hands3d[index].ok && nodes[prefix+'Hand'].group.visible && progress>=.43){
           nodes[prefix+'Hand'].mesh.visible=false;
-          gloves.draw(hand,scale);
+          hands3d[index].draw(hand.map(v=>vec(v.x,v.y,scale*.32-(v.z-hand[0].z))));
+          // 掌心的光跟著每格平滑過的手走（偵測一秒只有十幾次）
+          const x=(hand[0].x+hand[9].x)/2,y=h-(hand[0].y+hand[9].y)/2;
+          for(const p of [...(interaction?.palms||[]),...shots])if(p.side===side)Object.assign(p,{x,y});
         }
         const hip=point(id+10)??fallback(mid,.115,-.56);
         const knee=point(id+12)??fallback(hip,0,-.37);
@@ -438,8 +443,10 @@ export function mountArmor(video, engine, config) {
       if(elapsed>=duration)endFlight();
       else elapsed=Math.min(duration,elapsed+dt);
     }
-    if(interaction && ready && elapsed===null && dressed && progress===1)
+    if(interaction && ready && elapsed===null && dressed && progress===1){
       drawControls(fx,interaction,now,!opened && opening===0,reduced.matches);
+      drawBlast(fx,shots,now,reduced.matches);
+    }
     canvas.hidden=progress===0;
     status.textContent=dressed && progress===1 && !prepared && elapsed===null?'正在準備去背，建議先拍背景':interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
     if(!canvas.hidden)renderer.render(scene,camera);

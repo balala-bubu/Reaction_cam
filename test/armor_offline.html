@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><!-- 裝甲逐格預覽：先 esbuild 打包 armor.js，再用假鏡頭＋假關鍵點一格一格畫（test/armor_offline.py） -->
+<body style="margin:0;background:#222"><div id="stage" style="position:relative;width:1280px;height:720px;overflow:hidden">
+<canvas id="v" width="1280" height="720"></canvas><canvas class="skeleton" hidden></canvas></div>
+<style>.skeleton{position:absolute;inset:0;width:100%;height:100%}[hidden]{display:none!important}</style>
+<script>
+let clock=1000,cbs=[];performance.now=()=>clock;
+window.requestAnimationFrame=f=>{cbs.push(f);return cbs.length};window.cancelAnimationFrame=()=>{cbs=[]};
+</script><script src="/out/armor.js"></script><script>
+const W=1280,H=720,v=document.getElementById('v'),g=v.getContext('2d');
+v.videoWidth=W;v.videoHeight=H;v.srcObject={};
+// 假人：肩中點 (640,s.y)，o 可調：hands={L:{x,y,size,rot,curl,back},R:…}
+function person(o={}){
+  const P=new Float32Array(33*4),F=new Float32Array(478*3),sw=o.sw||230,cx=o.cx??640,sy=o.sy??360;
+  const set=(i,x,y,vis=1)=>P.set([x/W,y/H,0,vis],i*4),f=(i,x,y)=>F.set([x/W,y/H,0],i*3);
+  const h=o.hands||{},hw=sw*.5,fy=sy-sw*.62,fw=sw*.34;
+  set(11,cx+hw,sy);set(12,cx-hw,sy);
+  for(const [s,n,k] of [[1,'L',0],[-1,'R',1]]){
+    const wr=h[n]||{x:cx+s*sw*.75,y:sy+sw*.98};
+    const sx=cx+s*hw,mx=(sx+wr.x)/2+s*sw*.16,my=(sy+wr.y)/2+sw*.22;
+    set(13+k,mx,my);set(15+k,wr.x,wr.y);
+    set(23+k,cx+s*sw*.27,sy+sw*1.15,o.full?1:.1);set(25+k,cx+s*sw*.3,sy+sw*1.95,o.full?1:.1);set(27+k,cx+s*sw*.3,sy+sw*2.7,o.full?1:.1);
+  }
+  f(234,cx-fw/2,fy);f(454,cx+fw/2,fy);f(127,cx-fw/2,fy-5);f(356,cx+fw/2,fy-5);f(10,cx,fy-fw*.68);f(152,cx,fy+fw*.68);
+  f(1,cx,fy+fw*.17);f(168,cx,fy-fw*.12);f(33,cx-fw*.3,fy-fw*.1);f(133,cx-fw*.12,fy-fw*.1);f(362,cx+fw*.12,fy-fw*.1);f(263,cx+fw*.3,fy-fw*.1);
+  const hands=[];
+  for(const [n,s] of [['L',1],['R',-1]]){const d=h[n];if(!d||d.hidden)continue;
+    const S=d.size||70,c=d.curl||0,t=(d.tilt||0),pts=new Float32Array(63);
+    // 手掌朝鏡頭、手指朝上；拇指朝身體中線
+    const m=-s*(d.back?-1:1),loc=[[0,0,0]];
+    const thumb=[[.3,.22,.05],[.52,.48,.08],[.68,.72,.1],[.8,.92,.12]];
+    const fing=[[.3,.98,.95],[.03,1,1.05],[-.2,.94,.98],[-.4,.82,.78]];
+    for(const q of thumb)loc.push(c?[q[0]*(1-.6*c),q[1]*(1-.1*c),q[2]+.3*c]:q);
+    for(const [x,y,l] of fing){let a=0,px=x,py=y,pz=0;loc.push([px,py,pz]);
+      for(const k of [.46,.3,.24]){a+=c*1.45;px+=x*k*.35*(1-c);py+=Math.cos(a)*k*l;pz+=Math.sin(a)*k*l;loc.push([px,py,pz]);}}
+    const r=(d.rot||0);
+    loc.forEach((q,i)=>{let X=q[0]*m,Y=q[1],Z=q[2]*(d.back?-1:1);
+      let X2=X*Math.cos(t)+Z*Math.sin(t),Z2=Z*Math.cos(t)-X*Math.sin(t);
+      const x=d.x+S*(X2*Math.cos(r)-Y*Math.sin(r)),y=d.y-S*(X2*Math.sin(r)+Y*Math.cos(r));
+      pts.set([x/W,y/H,-Z2*S/W],i*3);});
+    hands.push({pts,side:d.label||(n==='L'?'Right':'Left')});
+  }
+  return {pose:{pts:P},face:{pts:F},hands};
+}
+function paint(fr){
+  const b=g.createLinearGradient(0,0,W,H);b.addColorStop(0,'#8d9aa5');b.addColorStop(1,'#5f6b70');g.fillStyle=b;g.fillRect(0,0,W,H);
+  const p=i=>[fr.pose.pts[i*4]*W,fr.pose.pts[i*4+1]*H],L=(a,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();a.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.stroke()};
+  L([p(11),p(12),p(24),p(23),p(11)],60,'#34506e');g.fillStyle='#34506e';g.fill();
+  L([p(11),p(13),p(15)],46,'#34506e');L([p(12),p(14),p(16)],46,'#34506e');
+  const a=[234,454].map(i=>[fr.face.pts[i*3]*W,fr.face.pts[i*3+1]*H]);g.fillStyle='#d9a98a';g.beginPath();g.ellipse((a[0][0]+a[1][0])/2,a[0][1],(a[1][0]-a[0][0])/2,(a[1][0]-a[0][0])*.68,0,0,7);g.fill();
+  for(const {pts} of fr.hands){const q=i=>[pts[i*3]*W,pts[i*3+1]*H];for(const b of [1,5,9,13,17])L([q(0),q(b),q(b+1),q(b+2),q(b+3)],14,'#d9a98a');}
+}
+const sounds=[];
+const engine={listeners:new Set(),armorListening:true,enabled:true,mixer:{ensure:()=>new OfflineAudioContext(1,48000,48000),play:b=>{sounds.push([clock,+b.duration.toFixed(2)]);return {stop(){}}}},
+  scene:{locked:true,plate:v,hasMask:()=>true,filled:()=>v,mask:v}};
+const A=ArmorLib.mountArmor(v,engine,()=>({enabled:true,body:116,head:110}));A.sync();
+let last=0;
+// 走 ms 毫秒；pose(t) 回傳假關鍵點。最後一格留在畫面上
+async function run(ms,pose,step=33){for(let t=0;t<ms;t+=step){clock+=step;const fr=pose(t);
+  if(clock-last>=60){last=clock;paint(fr);for(const l of engine.listeners)l(fr);}
+  const c=cbs;cbs=[];for(const f of c)f(clock);}}
+async function wear(){A.start.onclick();for(let i=0;i<400&&!engine.armorPreview;i++)await new Promise(r=>setTimeout(r,50));return engine.armorPreview;}
+</script>

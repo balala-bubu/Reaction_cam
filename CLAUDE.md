@@ -220,3 +220,9 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 出貨的 `models/ArmorVisor.glb` 改用 `assets/armor/ArmorVisor-lite.glb`（貼圖轉 WebP q88＋去重＋頂點量化，8.9→4.0 MB，畫面差異平均 <1/255）；原檔 ArmorVisor.glb 留作來源和測試。重做壓縮：gltf-transform（textureCompress webp、dedup、prune、quantize）。
 - `src/preview/armor.js` 相機開啟（loadedmetadata）1 秒後背景預載＋解析模型（`fetchModel` 共用同一個 promise），按「測試觸發」時直接用。**不要用 requestIdleCallback**：偵測器忙時會被拖很久。
 - 0.17.3：試鏡頁「背景拍好了」提示不消失 → .cue 的 display:flex 蓋過 hidden 屬性，加 .cue[hidden]{display:none}。**有 display 的元素要用 hidden 屬性切換時，一定要加 [hidden] 規則。**
+
+## 0.18.0：鋼鐵人手部還原＋掌心炮
+- **手一律用模型自己的手，不要用球體／膠囊自己拼**（PR #10 曾經這樣換掉，使用者不要）。手指權重由 `scripts/armor-hand-skin.mjs` 從 ironman_mua3.glb 烘進 ArmorVisor-lite.glb 的 LHand／RHand（重新壓縮模型後要再跑）；`src/preview/armor-hands.js` 照 21 點帶動 16 個關節。沒抓到手就顯示原本姿勢，漏抓 400ms 內沿用。
+- 掌心炮 `src/preview/palm-blast.js`：手掌張開朝鏡頭 700ms → 發射，一直張著會連發；方向＝掌心法線（正對鏡頭＝往鏡頭爆開）；敲太陽穴時不集氣。內建音 palmCharge／palmBlast。
+- 手背朝鏡頭時左右標籤會標反 → armorControls 先用身體手腕判斷左右，再判斷手心手背。
+- 逐格預覽 `python3 test/armor_offline.py <輸出夾>`（假人＋假關鍵點）。測試 `test/palm-blast.test.mjs`。**待使用者實測：真人手的貼合、集氣時間、平常說話比手勢會不會誤射。**
