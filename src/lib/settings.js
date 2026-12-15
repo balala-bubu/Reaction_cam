@@ -21,7 +21,7 @@ export function defaultSettings() {
     previewBrightness: 1.15, // 0.15.0 試鏡頁畫面亮度（只改試鏡頁的顯示，傳到 Meet 的畫面不變；使用者說試鏡畫面有點暗）
     monitorVolume: 0.6, // 自己喇叭聽到的音效音量（0 = 只給別人聽）
     holdMs: HOLD_BASE_MS,
-    reactions: { armor: { enabled:true, body:106, head:110 } },
+    reactions: { armor: { enabled:true, body:116, head:110 } },
     custom: [],         // 0.12.0 自訂動作（lib/custom.js）
   };
   for (const r of reactions) {
