@@ -86,6 +86,7 @@ export class Engine {
   // 人像遮罩：消失特效進行中每次都要；平常（有啟用的話）慢慢要，用來學背景
   needsSeg() {
     if (this.active.some((a) => a.st.needs.has('segmentation'))) return 'fast';
+    if (this.armorPreview) return 'slow';
     return this.states.some((st) => st.needs.has('segmentation') && this.cfg(st.r.id).enabled !== false) ? 'slow' : false;
   }
 
