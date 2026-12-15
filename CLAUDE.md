@@ -219,3 +219,4 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 ## 0.17.2：鋼鐵人裝甲載入變快
 - 出貨的 `models/ArmorVisor.glb` 改用 `assets/armor/ArmorVisor-lite.glb`（貼圖轉 WebP q88＋去重＋頂點量化，8.9→4.0 MB，畫面差異平均 <1/255）；原檔 ArmorVisor.glb 留作來源和測試。重做壓縮：gltf-transform（textureCompress webp、dedup、prune、quantize）。
 - `src/preview/armor.js` 相機開啟（loadedmetadata）1 秒後背景預載＋解析模型（`fetchModel` 共用同一個 promise），按「測試觸發」時直接用。**不要用 requestIdleCallback**：偵測器忙時會被拖很久。
+- 0.17.3：試鏡頁「背景拍好了」提示不消失 → .cue 的 display:flex 蓋過 hidden 屬性，加 .cue[hidden]{display:none}。**有 display 的元素要用 hidden 屬性切換時，一定要加 [hidden] 規則。**

@@ -54,6 +54,7 @@ button.danger{background:transparent;border:1px solid #F09595;color:#A32D2D;bord
 .hud .fill{height:100%;width:0;background:var(--tint);transition:width .1s,background .15s}
 .hud .fill.on{background:var(--main)}
 .hud .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--deep)}
+.cue[hidden]{display:none}
 .cue{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.28);color:#fff;text-align:center;pointer-events:none}
 .cue b{font-size:84px;line-height:1;font-weight:600;animation:beat .5s ease-out}
 .cue span{font-size:20px;margin-top:10px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
