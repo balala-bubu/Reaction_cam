@@ -30,9 +30,13 @@ export function gunPose(h, a = 1) {
   const index = ramp(d(8) / size, 0.95, 1.2);
   const thumb = Math.min(ramp(dist(P(4), P(5)) / size, 0.35, 0.5), ramp(d(4) / size, 0.75, 0.95));
   // 拇指、食指需分開，排除兩指平行與一般指向。
-  const separation = ramp(dist(P(4), P(8)) / size, 0.45, 0.85);
+  const separation = ramp(dist(P(4), P(8)) / size, 0.32, 0.56);
   const pose = Math.min(loose, index, thumb, separation);
-  return { pose, loose, from, tip };
+  // 只供已完成預備的同一隻手短暫追蹤。兩指併攏本身不得進入預備。
+  const twoUp = Math.min(index, ramp(d(12) / size, 0.85, 1.1),
+    ramp(dist(P(8), P(12)) / size, 0.5, 0.35),
+    ramp(Math.max(d(16), d(20)) / (d(8) || 1e-6), 0.9, 0.72), pinkyIn);
+  return { pose, loose, from, tip, track: Math.max(loose, twoUp), twoUp };
 }
 const elev = (from, tip) => (Math.atan2(from[1] - tip[1], Math.abs(tip[0] - from[0])) * 180) / Math.PI;
 
@@ -64,14 +68,17 @@ export default {
         const candidates = hands.map(h => {
           const g = gunPose(h, a), P = i => pt(h.pts, i, a);
           const from = P(5), tip = P(8);
-          return { h, pose: g.pose, c: palmC(P), size: dist(P(0), P(9)), from, tip,
+          return { h, pose: g.pose, twoUp: g.twoUp, c: palmC(P), size: dist(P(0), P(9)), from, tip,
             ang: elev(from, tip), t: h.sampleAt ?? now };
         }).sort((x, y) => y.pose - x.pose);
         const valid = x => x.pose >= (cfg.threshold ?? 0.6) && x.size > 0.02 &&
           dist(x.from, x.tip) >= x.size * 0.42;
         const same = x => last && (!x.h.side || !last.h.side || x.h.side === last.h.side) &&
           dist(x.c, last.c) < Math.max(x.size, last.size) * 1.15;
-        const cur = candidates.find(x => valid(x) && same(x)) || candidates.find(valid);
+        const continuation = x => ready && same(x) && x.twoUp >= 0.6 &&
+          x.t - ready.t <= WIN && x.ang - ready.ang >= flick;
+        const cur = candidates.find(x => valid(x) && same(x)) || candidates.find(valid) ||
+          candidates.find(continuation);
         if (!cur || now - spiderAt < SPIDER_MEMO) clear();
         else if (cur.t !== last?.t) {
           if (!same(cur) || cur.t - last.t > 180 || cur.t < last.t) clear();
@@ -93,7 +100,7 @@ export default {
               history.push(cur);
               history = history.filter(x => cur.t - x.t <= hold + 160);
               const stable = history.filter(x => Math.abs(x.ang - cur.ang) <= 5);
-              if (stable.length === history.length && stable.length >= 3 && cur.t - stable[0].t >= hold) ready = cur;
+              if (stable.length === history.length && stable.length >= 3 && cur.t - stable[0].t >= (now - lastShotAt < 500 ? Math.min(hold, 90) : hold)) ready = cur;
             }
           }
         }

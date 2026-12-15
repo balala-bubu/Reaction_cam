@@ -68,11 +68,34 @@ const TWOUP = [0.669,0.777,0,0.621,0.732,-0.007,0.607,0.663,-0.014,0.607,0.609,-
 {
   const g = gunPose({ pts: new Float32Array(TWOUP) }, 16 / 9);
   check(g.pose < 0.3 && g.track >= 0.6, `翹完變兩指併攏（截圖三）→ 不是完整手槍（${g.pose.toFixed(2)}）但可以追角度（${g.track.toFixed(2)}）`);
-  const d = gun.create(); let t = 0, shots = 0;
-  for (let i = 0; i < 8; i++) if (d.update(fr([{ pts: new Float32Array(READY) }]), (t += 33)).info.shot) shots++;
+  // 兩張截圖比例和位置不同。先驗證原始跨位置資料不能串接成一次動作。
+  const prepare = () => {
+    const d = gun.create();
+    for (let i = 1; i <= 8; i++) {
+      const r = d.update(fr([{ pts: new Float32Array(READY) }]), i * 33);
+      if (r.info.shot) throw Error('預備階段誤觸');
+    }
+    return d;
+  };
+  const swapped = prepare();
+  for (const t of [297, 330, 363]) {
+    const other = swapped.update({ hands: [{ pts: new Float32Array(TWOUP) }], aspect: 16 / 9 }, t);
+    check(!other.info.shot, '不同位置的手不能接續預備手勢');
+  }
+  // 保留真實手形及角度，將手腕對齊同一位置，轉回預備影格的長寬比。
+  const aligned = new Float32Array(TWOUP);
+  for (let i = 0; i < aligned.length; i += 3) {
+    aligned[i] = READY[0] + (TWOUP[i] - TWOUP[0]) * (16 / 9) / A;
+    aligned[i + 1] = READY[1] + TWOUP[i + 1] - TWOUP[1];
+  }
+  const d = prepare(), ids = new Set();
   let r;
-  for (let i = 0; i < 3; i++) { r = d.update({ hands: [{ pts: new Float32Array(TWOUP) }], aspect: 16 / 9 }, (t += 33)); if (r.info.shot && i === 0) shots++; }
-  check(shots === 1, `手槍 → 翹起來變兩指併攏 → 開一槍（${shots}）`);
+  for (const t of [297, 330, 363]) {
+    r = d.update(fr([{ pts: aligned.slice(), sampleAt: t }]), t);
+    if (t === 297) check(!r.info.shot, '單一樣本尚未確認');
+    if (r.info.shot) ids.add(r.info.shot.id);
+  }
+  check(ids.size === 1, '同一隻手翹起後變兩指併攏，確認後只觸發一次');
   check(r.score >= 0.3, `翹完維持兩指併攏 → 分數不掉（${r.score.toFixed(2)}），連發模式不會被取消`);
 }
 
