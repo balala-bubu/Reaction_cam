@@ -4,19 +4,46 @@ import { flight, duration, plume, shock } from './flight.js';
 const v = (...args) => new T.Vector3(...args);
 const smooth = t => T.MathUtils.smoothstep(t,0,1);
 
+export function capturePose(nodes) {
+  const pose={};
+  for(const [name,{group:g}] of Object.entries(nodes)){
+    pose[name]={position:g.position.clone(),rotation:g.quaternion.clone(),size:g.scale.x,visible:g.visible};
+  }
+  const chest=pose.Chest;
+  const shoulder=v(0,1.48,0).multiplyScalar(chest.size).applyQuaternion(chest.rotation).add(chest.position);
+  const floor=Math.min(pose.LFoot.position.y,pose.RFoot.position.y);
+  return {pose,x:shoulder.x,floor,scale:chest.size};
+}
+
 // Orient each rigid section around its proximal joint in model coordinates.
-export function fly(nodes,ctx,ms,w,h,reduced) {
-  const f=flight(ms,h,reduced), k=f.kneel;
+export function fly(nodes,ctx,ms,w,h,reduced,anchor) {
+  const f=flight(ms,Math.max(h,h-(anchor?.floor??0)),reduced), k=f.kneel;
   const blend=smooth(ms/300)*(1-smooth((ms-duration+490)/490));
-  const scale=Math.min(h*.45,w*.54);
-  const floor=h*.12;
-  const origin=v(w/2+f.dx,floor-f.y-f.dy,0);
+  const scale=anchor?.scale??Math.min(h*.45,w*.54);
+  const floor=anchor?.floor??h*.12;
+  const origin=v((anchor?.x??w/2)+f.dx,floor-f.y-f.dy,0);
+  if(anchor && ms<1100){
+    for(const [name,snap] of Object.entries(anchor.pose)){
+      const g=nodes[name].group;
+      g.visible=snap.visible;
+      g.position.copy(snap.position);
+      g.position.y-=f.y;
+      g.quaternion.copy(snap.rotation);
+      g.scale.setScalar(snap.size);
+    }
+    for(const name of ['LFoot','RFoot']){
+      const g=nodes[name].group;
+      plume(ctx,g.position.x+nodes[name].base.x*g.scale.x,h-g.position.y,Math.PI/2,scale*.75*f.thrust,ms);
+    }
+    return f;
+  }
   const hip=v(0,.96,0).lerp(v(-.04,.48,0),k);
   const torso=new T.Quaternion().setFromEuler(new T.Euler(1.07*k,-.35*k,.14*k));
   const upper=p=>p.sub(v(0,.96,0)).applyQuaternion(torso).add(hip);
   function set(name,base,joint,q=new T.Quaternion()) {
     const {group:g,base:center}=nodes[name];
-    const dest=center.clone().sub(base).applyQuaternion(q).add(joint).multiplyScalar(scale).add(origin);
+    const size=anchor && (name==='Helmet'||name==='Visor') ? anchor.pose.Helmet.size : scale;
+    const dest=center.clone().sub(base).applyQuaternion(q).multiplyScalar(size).addScaledVector(joint,scale).add(origin);
     // Blend around the mesh center so joint rotation never swings it offscreen.
     const live=center.clone().applyQuaternion(g.quaternion).multiplyScalar(g.scale.x).add(g.position);
     if(!g.visible) {
@@ -26,7 +53,7 @@ export function fly(nodes,ctx,ms,w,h,reduced) {
     }
     g.visible=true;
     g.quaternion.slerp(q,blend);
-    g.scale.setScalar(T.MathUtils.lerp(g.scale.x,scale,blend));
+    g.scale.setScalar(T.MathUtils.lerp(g.scale.x,size,blend));
     g.position.copy(live.lerp(dest,blend)).sub(center.clone().applyQuaternion(g.quaternion).multiplyScalar(g.scale.x));
   }
   function bone(name,a,b,p,end) {
