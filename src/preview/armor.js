@@ -2,7 +2,7 @@ import { armorControls, drawControls } from './armor-controls.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { fly } from './flight-rig.js';
+import { fly, capturePose } from './flight-rig.js';
 import { duration, plume } from './flight.js';
 import { doubleClap } from './clap.js';
 
@@ -30,9 +30,40 @@ export function mountArmor(video, engine, config) {
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   launch.disabled=true;
+  let anchor, background, person, composite;
+  function endFlight(){
+    elapsed=null; anchor=null;
+    if(composite)composite.canvas.hidden=true;
+
+  }
+  function surface(w,h){
+    const canvas=document.createElement('canvas');
+    canvas.width=w; canvas.height=h;
+    return canvas.getContext('2d');
+  }
   launch.onclick=()=>{
     if(!dressed || progress<1 || elapsed!==null || !ready)return;
     resetControls();
+    const now=performance.now(), source=engine.scene;
+    const clean=source.locked?source.plate:source.filled(now);
+    if(!source.hasMask(now)||!clean){
+      status.textContent='等待去背資料，請先拍背景';
+      return;
+    }
+    const w=video.videoWidth,h=video.videoHeight;
+    if(!composite || composite.canvas.width!==w || composite.canvas.height!==h){
+      composite?.canvas.remove();
+      composite=surface(w,h); background=surface(w,h); person=surface(w,h);
+      composite.canvas.className='skeleton armor-layer';
+      renderer.domElement.before(composite.canvas);
+    }
+    background.globalCompositeOperation='copy';
+    background.drawImage(clean,0,0,w,h);
+    person.globalCompositeOperation='copy';
+    person.drawImage(video,0,0,w,h);
+    person.globalCompositeOperation='destination-in';
+    person.drawImage(source.mask,0,0,w,h);
+    anchor=capturePose(nodes);
     elapsed=0;
     launch.disabled=true;
   };
@@ -43,7 +74,7 @@ export function mountArmor(video, engine, config) {
   }
   function toggle() {
     resetControls();
-    video.style.translate=""; elapsed=null; launch.disabled=true; dressed = !dressed;
+    endFlight(); launch.disabled=true; dressed = !dressed;
     start.textContent=dressed?'卸裝':'測試觸發';
   }
 
@@ -84,10 +115,12 @@ export function mountArmor(video, engine, config) {
   function stop() {
     resetControls();
     enabled=engine.armorPreview=false;
+    composite?.canvas.remove();
+    composite=background=person=null;
     cancelAnimationFrame(raf);
     if(renderer) renderer.domElement.hidden=true;
     for(const el of [visor,launch]) el.hidden=true;
-    video.style.translate=""; elapsed=null; ready=false; launch.disabled=true;
+    endFlight(); ready=false; launch.disabled=true;
     if(fx)fx.canvas.hidden=true;
     frame=null; smooth=[]; progress=opening=0;
     generation++; clap=doubleClap(); start.textContent='測試觸發'; status.textContent='';
@@ -140,10 +173,11 @@ export function mountArmor(video, engine, config) {
     const dt=clamp(now-previous,0,100); previous=now;
     const w=video.videoWidth,h=video.videoHeight,canvas=renderer.domElement;
     if(!w||!h||!frame||!engine.enabled||(now-seen>550 && elapsed===null)) {
-      video.style.translate="";
+      endFlight();
       fx.canvas.hidden=canvas.hidden=true; launch.disabled=true; status.textContent='等待鏡頭辨識…';return;
     }
     if(canvas.width!==w||canvas.height!==h){
+      endFlight();
       fx.canvas.width=w; fx.canvas.height=h;
       renderer.setSize(w,h,false); camera.right=w; camera.top=h; camera.updateProjectionMatrix();smooth=[];
     }
@@ -168,29 +202,51 @@ export function mountArmor(video, engine, config) {
     }
     ready=!!(tracked || (a&&b&&a.distanceTo(b)>1));
     if(ready||!dressed)progress=clamp(progress+(dressed?1:-1)*dt/3100,0,1);
-    launch.disabled=!ready||progress<1||elapsed!==null||!dressed;
+    const prepared=engine.scene.hasMask(now) && engine.scene.plate;
+    launch.disabled=!prepared||!ready||progress<1||elapsed!==null||!dressed;
     const width=left&&right?left.distanceTo(right):0;
     function place(name,anchor,target,scale,rot,delay,side,z=0,yaw=0,pitch=0) {
-      const {group}=nodes[name],t=ease((progress-delay)/.34);
+      const {group}=nodes[name];
+      if(side<0)delay+=.035;
+      const t=ease((progress-delay)/.34);
       if(t<=0||!(scale>0))return;
       group.visible=true;
-      group.rotation.set(pitch,yaw,rot+side*(1-t)*.55,'ZXY');
+      group.rotation.set(pitch,yaw+side*.62*Math.sin(Math.PI*t),rot+side*(1-t)*.55,'ZXY');
       const front=name==='Visor', rest=1-t;
       // Orthographic projection needs explicit magnification for a frontal approach.
       if(front)scale*=1+4*rest*rest;
       group.scale.setScalar(scale);
       group.position.copy(target).sub(anchor.clone().multiplyScalar(scale).applyQuaternion(group.quaternion));
-      const arc=side?h*.09*Math.sin(Math.PI*t):0;
-      group.position.x+=side*w*rest;
+      // Stagger banks, brake near the joint and settle after contact.
+      const lower=/Foot|Shin|Thigh|Pelvis/.test(name);
+      const bend=(lower?-.23:.17)*h*(1+delay);
+      const arc=side?bend*Math.sin(Math.PI*t):0;
+      const settle=Math.sin(Math.PI*clamp((t-.78)/.22,0,1));
+      group.position.z+=scale*.22*Math.sin(Math.PI*t);
+
+      group.position.x+=side*(w*rest-scale*.023*settle);
       group.position.y+=(side||front?0:h)*rest+arc;
       group.position.z+=z+(front?700*rest:0);
       if(t<1 && dressed){
         fx.canvas.hidden=false;
         const center=nodes[name].base.clone().applyQuaternion(group.quaternion).multiplyScalar(scale).add(group.position);
+        if(settle>0 && !reduced.matches){
+          fx.save();
+          fx.globalAlpha=settle;
+          fx.strokeStyle='#ffdf91';
+          fx.lineWidth=2;
+          for(let i=0;i<9;i++){
+            const angle=i*2.4+delay, r=scale*(.04+.08*settle);
+            const x=Math.cos(angle)*r,y=Math.sin(angle)*r;
+            fx.beginPath();fx.moveTo(center.x+x,h-center.y+y);
+            fx.lineTo(center.x+x*1.35,h-center.y+y*1.35);fx.stroke();
+          }
+          fx.restore();
+        }
         const jet=Math.min(w,h)*.19*Math.sin(Math.PI*t);
         if(front){
           for(const s of [-1,1])plume(fx,center.x+s*.06*scale,h-center.y,s>0?0:Math.PI,jet,now);
-        }else plume(fx,center.x,h-center.y,side?Math.atan2(.09*h*Math.PI*Math.cos(Math.PI*t),side*w):-Math.PI/2,jet,now);
+        }else plume(fx,center.x,h-center.y,side?Math.atan2(bend*Math.PI*Math.cos(Math.PI*t),side*w):-Math.PI/2,jet,now);
       }
     }
     if(ready && width>1){
@@ -205,7 +261,7 @@ export function mountArmor(video, engine, config) {
           if(!a||!b)return;
           const len=a.distanceTo(b);
           if(len<width*.1||len>width*1.3)return;
-          const size=clamp(len/start.distanceTo(end),scale*.65,scale*1.2);
+          const size=clamp(len/start.distanceTo(end)*config().body/106,scale*.65,scale*1.2);
           place(prefix+name,start,a,size,angle(a,b)-angle(start,end),delay,side,scale*.14);
         }
         limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12);
@@ -239,14 +295,22 @@ export function mountArmor(video, engine, config) {
     }
     if(elapsed!==null){
       fx.canvas.hidden=false;
-      const {dx,dy}=fly(nodes,fx,elapsed,w,h,reduced.matches);
-      video.style.translate=dx||dy ? `${dx}px ${-dy}px` : '';
-      elapsed=elapsed>=duration?null:Math.min(duration,elapsed+dt);
+      const f=fly(nodes,fx,elapsed,w,h,reduced.matches,anchor);
+      const layer=composite.canvas;
+      layer.hidden=false;
+      composite.globalCompositeOperation='copy';
+      composite.drawImage(background.canvas,0,0);
+      composite.globalCompositeOperation='source-over';
+      if(elapsed<1000)composite.drawImage(person.canvas,0,f.y);
+      layer.style.opacity=String(1-ease((elapsed-duration+440)/440));
+      layer.style.translate=f.dx||f.dy ? [f.dx+'px',f.dy+'px'].join(' ') : '';
+      if(elapsed>=duration)endFlight();
+      else elapsed=Math.min(duration,elapsed+dt);
     }
     if(interaction && ready && elapsed===null && dressed && progress===1)
       drawControls(fx,interaction,now,!opened && opening===0,reduced.matches);
     canvas.hidden=progress===0;
-    status.textContent=interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
+    status.textContent=dressed && progress===1 && !prepared && elapsed===null?'正在準備去背，建議先拍背景':interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
     if(!canvas.hidden)renderer.render(scene,camera);
   }
   return {start,visor,launch,status,sync(){
