@@ -41,10 +41,10 @@ let catIdx = 0, dir = 1;
 let openId = null;     // 打開設定的反應 id（'new' = 新增自訂）
 
 const armorCard = {
-  id:'armor', name:'拍手兩下 → 鋼鐵人', teach:false, effect:{type:'armor'},
+  id:'armor', name:'拍手兩下 → 鋼鐵人著裝（再拍兩下卸裝）', teach:false, effect:{type:'armor'},
   settings:['body','head'].map((key,i)=>({
-    key, type:'range', label:i?'頭盔':'胸甲', min:80, max:i?140:135,
-    step:1, default:i?110:106, fmt:v=>v+'%'
+    key, type:'range', label:i?'頭盔大小':'全身裝甲大小', min:80, max:i?140:155,
+    step:1, default:i?110:116, fmt:v=>v+'%'
   }))
 };
 const allReactions = () => [armorCard, ...reactions, ...(S?.custom || []).map(makeCustomReaction)];
@@ -274,7 +274,7 @@ function renderDetail() {
     h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
     h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
     acts, suit ? armor.status : msg,
-    suit ? h('div',{class:'psub'},'試鏡限定。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，攤掌發光、握拳熄滅。') : null,
+    suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，攤掌發光、握拳熄滅。') : null,
     cust ? customFields(cust) : null,
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);
