@@ -79,7 +79,8 @@ export class Engine {
 
   // 身體姿勢（手肘）：有啟用的反應需要才跑
   needsPose() {
-    if (this.armorListening || this.armorPreview || this.previewAxes || this.force?.pose) return true;
+    if (this.armorPreview) return 'fast'; // 裝甲要跟緊身體：每次偵測都跑
+    if (this.armorListening || this.previewAxes || this.force?.pose) return true;
     return this.states.some((st) => st.needs.has('pose') && this.cfg(st.r.id).enabled !== false);
   }
 

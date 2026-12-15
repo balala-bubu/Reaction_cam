@@ -141,11 +141,11 @@ function onFrame(msg) {
       for (const hd of lastHands) { const pts = new Float32Array(hd.pts); result.hands.push({ pts, sampleAt: hd.sampleAt, side: hd.side }); transfer.push(pts.buffer); }
     }
     result.handModel = hands ? 'ok' : (handError || 'loading');
-    // 身體：只有在有啟用的反應需要時才跑；每 2 次偵測跑 1 次（抱頭是慢動作）
+    // 身體：只有在有啟用的反應需要時才跑；每 2 次偵測跑 1 次（抱頭是慢動作），'fast'＝每次都跑
     if (msg.pose) {
       if (!pose) loadPose();
       else {
-        if (poseTick++ % 2 === 0) {
+        if (msg.pose === 'fast' || poseTick++ % 2 === 0) {
           poseAt = id;
           const p = pose.detectForVideo(bitmap, ts);
           const lm = p.landmarks?.[0];

@@ -226,3 +226,9 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 掌心炮 `src/preview/palm-blast.js`：手掌張開朝鏡頭 700ms → 發射，一直張著會連發；方向＝掌心法線（正對鏡頭＝往鏡頭爆開）；敲太陽穴時不集氣。內建音 palmCharge／palmBlast。
 - 手背朝鏡頭時左右標籤會標反 → armorControls 先用身體手腕判斷左右，再判斷手心手背。
 - 逐格預覽 `python3 test/armor_offline.py <輸出夾>`（假人＋假關鍵點）。測試 `test/palm-blast.test.mjs`。**待使用者實測：真人手的貼合、集氣時間、平常說話比手勢會不會誤射。**
+
+## 0.18.1：裝甲貼合整個骨架
+- 使用者：離遠時裝甲會自己縮小、沒貼合骨架。原因：大小只看兩肩的畫面寬度（側身、偵測變窄就縮），軀幹等比縮放對不到胯，腿超過 1.3 個肩寬整塊消失。
+- `src/preview/body-fit.js`：U（模型一公尺＝幾像素）取肩寬（用深度還原側身）、肩到胯、臉寬推算的最大值，慢慢跟；軀幹寬度照肩膀、高度拉到胯，側身用轉的（yaw）不用縮的。**不要再直接用兩肩距離當大小。**抓不到臉時頭盔用身體模型的兩耳定位。
+- 裝甲啟用時身體模型每次偵測都跑（needsPose 回傳 'fast'）。起飛／落地會記住貼身拉伸的矩陣再接回來。
+- 預覽 `python3 test/armor_offline.py <輸出夾> fit`（近、遠、沒臉、側身、起飛、落地），測試 `test/body-fit.test.mjs`。

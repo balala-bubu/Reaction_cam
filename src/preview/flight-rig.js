@@ -7,7 +7,8 @@ const smooth = t => T.MathUtils.smoothstep(t,0,1);
 export function capturePose(nodes) {
   const pose={};
   for(const [name,{group:g}] of Object.entries(nodes)){
-    pose[name]={position:g.position.clone(),rotation:g.quaternion.clone(),size:g.scale.x,visible:g.visible};
+    pose[name]={position:g.position.clone(),rotation:g.quaternion.clone(),size:g.scale.x,visible:g.visible,
+      matrix:g.matrixAutoUpdate?null:g.matrix.clone()}; // 貼身拉伸過的部件，起飛時要照原樣
   }
   const chest=pose.Chest;
   const shoulder=v(0,1.48,0).multiplyScalar(chest.size).applyQuaternion(chest.rotation).add(chest.position);
@@ -30,6 +31,8 @@ export function fly(nodes,ctx,ms,w,h,reduced,anchor) {
       g.position.y-=f.y;
       g.quaternion.copy(snap.rotation);
       g.scale.setScalar(snap.size);
+      g.matrixAutoUpdate=!snap.matrix;
+      if(snap.matrix){g.matrix.copy(snap.matrix);g.matrix.elements[13]-=f.y;}
     }
     for(const name of ['LFoot','RFoot']){
       const g=nodes[name].group;
@@ -45,6 +48,7 @@ export function fly(nodes,ctx,ms,w,h,reduced,anchor) {
     const size=anchor && (name==='Helmet'||name==='Visor') ? anchor.pose.Helmet.size : scale;
     const dest=center.clone().sub(base).applyQuaternion(q).multiplyScalar(size).addScaledVector(joint,scale).add(origin);
     // Blend around the mesh center so joint rotation never swings it offscreen.
+    const fitted=g.visible&&!g.matrixAutoUpdate ? g.matrix.clone() : null;
     const live=center.clone().applyQuaternion(g.quaternion).multiplyScalar(g.scale.x).add(g.position);
     if(!g.visible) {
       if(blend<.01)return;
@@ -55,6 +59,13 @@ export function fly(nodes,ctx,ms,w,h,reduced,anchor) {
     g.quaternion.slerp(q,blend);
     g.scale.setScalar(T.MathUtils.lerp(g.scale.x,size,blend));
     g.position.copy(live.lerp(dest,blend)).sub(center.clone().applyQuaternion(g.quaternion).multiplyScalar(g.scale.x));
+    // 落地後平順接回貼身的形狀
+    g.matrixAutoUpdate=true;
+    if(fitted && blend<1){
+      g.updateMatrix();
+      g.matrix.elements.forEach((e,i)=>{g.matrix.elements[i]=T.MathUtils.lerp(fitted.elements[i],e,blend);});
+      g.matrixAutoUpdate=false;
+    }
   }
   function bone(name,a,b,p,end) {
     const q=new T.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),end.clone().sub(p).normalize());

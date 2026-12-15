@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fly, capturePose } from './flight-rig.js';
 import { duration, plume } from './flight.js';
 import { doubleClap } from './clap.js';
+import { bodyFit, LOOK } from './body-fit.js';
 import { makeHand } from './armor-hands.js';
 import { palmBlast, drawBlast } from './palm-blast.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -53,7 +54,7 @@ export function mountArmor(video, engine, config) {
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
   let hands3d, liners;
   let blast=palmBlast(), shots=[], chargeSound={};
-  const sounds={}, held=[];
+  const sounds={}, held=[], body=bodyFit();
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -181,7 +182,7 @@ export function mountArmor(video, engine, config) {
     for(const el of [visor,launch]) el.hidden=true;
     endFlight(); ready=false; launch.disabled=true;
     if(fx)fx.canvas.hidden=true;
-    frame=null; smooth=[]; progress=opening=0;
+    body.reset(); frame=null; smooth=[]; progress=opening=0;
     generation++; clap=doubleClap(); start.textContent='測試觸發'; status.textContent='';
   }
   clap=doubleClap();
@@ -245,7 +246,7 @@ export function mountArmor(video, engine, config) {
     if(canvas.width!==w||canvas.height!==h){
       endFlight();
       fx.canvas.width=w; fx.canvas.height=h;
-      renderer.setSize(w,h,false); camera.right=w; camera.top=h; camera.updateProjectionMatrix();smooth=[];
+      renderer.setSize(w,h,false); camera.right=w; camera.top=h; camera.updateProjectionMatrix();smooth=[];body.reset();
     }
     if(!fx.canvas.hidden)fx.clearRect(0,0,w,h);
     fx.canvas.hidden=true;
@@ -263,11 +264,13 @@ export function mountArmor(video, engine, config) {
       if(!a||(!face&&a[k+3]<.45)||!Number.isFinite(a[k]+a[k+1])) {smooth[key]=null;return null;}
       const v=vec(a[k]*w,(1-a[k+1])*h);
       if(!smooth[key])smooth[key]=v;
-      return smooth[key].lerp(v,1-Math.exp(-dt/60));
+      // 停著不動時穩（不抖），動得快時跟得緊
+      const move=smooth[key].distanceTo(v)/(body.value?.U||h*.5);
+      return smooth[key].lerp(v,1-Math.exp(-dt/T.MathUtils.lerp(80,18,T.MathUtils.smoothstep(move,.01,.08))));
     };
     const a=point(234,true),b=point(454,true),nose=point(1,true),eyes=point(168,true);
     let left=point(11),right=point(12);
-    const tracked=left&&right&&left.distanceTo(right)>w*.045;
+    const tracked=left&&right&&left.distanceTo(right)>w*.012;
     if(!tracked && a && b){
       const d=a.distanceTo(b),mid=a.clone().lerp(b,.5);
       left=mid.clone().add(vec(1.47*d,-1.35*d));
@@ -277,7 +280,11 @@ export function mountArmor(video, engine, config) {
     if(ready||!dressed)progress=clamp(progress+(dressed?1:-1)*dt/3100,0,1);
     const prepared=engine.scene.hasMask(now) && engine.scene.plate;
     launch.disabled=!prepared||!ready||progress<1||elapsed!==null||!dressed;
-    const width=left&&right?left.distanceTo(right):0;
+    const pose=frame.pose?.pts, hips=[point(23),point(24)];
+    const fit=left&&right ? body.update({left,right,hipL:tracked&&hips[0],hipR:tracked&&hips[1],
+      dz:tracked&&pose?(pose[11*4+2]-pose[12*4+2])*w:0, face:a&&b?a.distanceTo(b):0},dt) : null;
+    // width＝「正面時應該有的肩寬」，側身也不會變小
+    const width=fit?fit.U*.39:0;
     function place(name,anchor,target,scale,rot,delay,side,z=0,yaw=0,pitch=0) {
       const {group}=nodes[name];
       if(side<0)delay+=.035;
@@ -323,50 +330,66 @@ export function mountArmor(video, engine, config) {
       }
     }
     if(ready && width>1){
-      const mid=left.clone().lerp(right,.5),rot=angle(right,left),scale=width/.5*config().body/100;
-      for(const name of ['Chest','Abdomen','Back','Neck','Pelvis'])place(name,vec(0,1.48),mid,scale,rot,({Chest:.29,Abdomen:.21,Back:.12,Neck:.36,Pelvis:.08})[name],name==='Back'?-1:1);
+      const size=config().body/116;
+      const mid=left.clone().lerp(right,.5),rot=fit.roll,scale=fit.U*LOOK*size;
+      // 軀幹：寬度照肩膀、高度從肩線拉到胯部，側身用轉的
+      const wide=fit.wide*size, tall=fit.tall*(fit.hips?1:size);
+      const torso=new T.Matrix4().makeTranslation(mid.x,mid.y,0)
+        .multiply(new T.Matrix4().makeRotationZ(rot))
+        .multiply(new T.Matrix4().makeScale(wide/scale,tall/scale,1))
+        .multiply(new T.Matrix4().makeRotationZ(-rot))
+        .multiply(new T.Matrix4().makeTranslation(-mid.x,-mid.y,0));
+      const onTorso=(x,y)=>vec(x*wide*Math.cos(fit.yaw),y*tall).applyAxisAngle(vec(0,0,1),rot).add(mid);
+      for(const name of ['Chest','Abdomen','Back','Neck','Pelvis']){
+        place(name,vec(0,1.48),mid,scale,rot,({Chest:.29,Abdomen:.21,Back:.12,Neck:.36,Pelvis:.08})[name],name==='Back'?-1:1,0,fit.yaw);
+        const g=nodes[name].group;
+        if(!g.visible)continue;
+        g.updateMatrix();
+        g.matrixAutoUpdate=false;
+        g.matrix.premultiply(torso);
+      }
       const wrists=[point(15),point(16)];
       const hands=elapsed===null && progress>.43 && now-seen<180
         ? matchHands(frame.hands,wrists,width,w,h) : [];
       for(const [side,id,prefix,shoulder] of [[1,13,'L',left],[-1,14,'R',right]]){
-        place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07);
+        place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07,fit.yaw);
         const fallback=(p,x,y)=>p.clone().add(vec(x*side*scale,y*scale));
         const elbow=point(id)??fallback(shoulder,.12,-.26);
         const index=id-13, key=600+index;
-        const raw=hands[index], body=wrists[index];
+        const raw=hands[index], arm=wrists[index];
         if(raw){
           if(!smooth[key])smooth[key]=raw;
           else raw.forEach((p,i)=>smooth[key][i].lerp(p,1-Math.exp(-dt/35)));
-          held[index]={at:now,offset:body&&smooth[key][0].clone().sub(body)};
+          held[index]={at:now,offset:arm&&smooth[key][0].clone().sub(arm)};
         }else if(smooth[key]){
           // 手部模型偶爾漏一兩格：沿用剛才的手勢、跟著身體的手腕走，手才不會一直閃
           const last=held[index];
           if(elapsed!==null || !last || now-last.at>400)smooth[key]=null;
-          else if(body&&last.offset){
-            const move=body.clone().add(last.offset).sub(smooth[key][0]).setZ(0);
+          else if(arm&&last.offset){
+            const move=arm.clone().add(last.offset).sub(smooth[key][0]).setZ(0);
             for(const p of smooth[key])p.add(move);
           }
         }
         const hand=smooth[key];
         const wrist=hand?vec(hand[0].x,hand[0].y):wrists[index]??fallback(elbow,.07,-.25);
-        function limb(name,a,b,start,end,delay){
+        function limb(name,a,b,start,end,delay,z=scale*.14,yaw=0){
           if(!a||!b)return;
           const len=a.distanceTo(b);
-          if(len<width*.1||len>width*1.3)return;
+          if(len<width*.1||len>width*2)return; // 真人大腿約 1.2 個肩寬，太嚴整塊會消失
           const size=len/start.distanceTo(end);
-          place(prefix+name,start,a,size,angle(a,b)-angle(start,end),delay,side,scale*.14);
+          place(prefix+name,start,a,size,angle(a,b)-angle(start,end),delay,side,z,yaw);
           // Stretch along the projected bone only. Keep the proximal pivot fixed.
           const g=nodes[prefix+name].group;
-          if(g.visible && progress>=delay+.375 && elapsed===null){
+          if(g.visible && progress>=delay+.375){
             const theta=angle(a,b);
             const thickness=clamp(scale/size,.55,3);
             g.updateMatrix();
             g.matrixAutoUpdate=false;
-            g.matrix.premultiply(new T.Matrix4().makeTranslation(a.x,a.y,scale*.14)
+            g.matrix.premultiply(new T.Matrix4().makeTranslation(a.x,a.y,z)
               .multiply(new T.Matrix4().makeRotationZ(theta))
               .multiply(new T.Matrix4().makeScale(1.04,thickness,thickness))
               .multiply(new T.Matrix4().makeRotationZ(-theta))
-              .multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-scale*.14)));
+              .multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-z)));
           }
         }
         limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12);
@@ -380,18 +403,18 @@ export function mountArmor(video, engine, config) {
           const x=(hand[0].x+hand[9].x)/2,y=h-(hand[0].y+hand[9].y)/2;
           for(const p of [...(interaction?.palms||[]),...shots])if(p.side===side)Object.assign(p,{x,y});
         }
-        const hip=point(id+10)??fallback(mid,.115,-.56);
+        const hip=hips[index]??onTorso(.115*side,-.56);
         const knee=point(id+12)??fallback(hip,0,-.37);
         const ankle=point(id+14)??fallback(knee,0,-.37);
         const joint=y=>vec(.115*side,y);
-        limb('Thigh',hip,knee,joint(.92),joint(.55),.14);
-        limb('Shin',knee,ankle,joint(.55),joint(.18),.07);
-        place(prefix+'Foot',joint(.18),ankle,scale,0,.02,side);
+        limb('Thigh',hip,knee,joint(.92),joint(.55),.14,scale*.02,fit.yaw);
+        limb('Shin',knee,ankle,joint(.55),joint(.18),.07,scale*.02,fit.yaw);
+        place(prefix+'Foot',joint(.18),ankle,scale,0,.02,side,0,fit.yaw);
         // Recessed joint liners bridge the tracked hips and shoulders to the rigid torso.
         function liner(p,r,z,first,second,delay,local){
           if(elapsed!==null || progress<delay+.34+(side<0?.035:0) ||
              !nodes[first==='Pelvis'?first:prefix+first].group.visible || !nodes[prefix+second].group.visible)return;
-          const end=local ? local.multiplyScalar(scale).applyAxisAngle(vec(0,0,1),rot).add(mid) : p;
+          const end=local ? onTorso(local.x,local.y) : p;
           const span=end.distanceTo(p);
           if(span>width*.48)return;
           const part=new T.Object3D();
@@ -407,12 +430,15 @@ export function mountArmor(video, engine, config) {
         liner(shoulder,.069,.055,'Shoulder','UpperArm',.32,vec(.25*side,0));
         liner(elbow,.052,.105,'UpperArm','Forearm',.12);
         liner(wrist,.042,.115,'Forearm','Hand',.05);
-        liner(hip,.078,.035,'Pelvis','Thigh',.14,vec(.115*side,-.56));
-        liner(knee,.06,.10,'Thigh','Shin',.14);
-        liner(ankle,.045,.06,'Shin','Foot',.07);
+        liner(hip,.078,-.07,'Pelvis','Thigh',.14,vec(.115*side,-.56));
+        liner(knee,.06,-.03,'Thigh','Shin',.14);
+        liner(ankle,.045,-.06,'Shin','Foot',.07);
       }
       if(!(a&&b&&nose&&eyes&&a.distanceTo(b)>1)){
-        for(const n of ['Helmet','Visor'])place(n,vec(0,1.48),mid,scale,rot,n==='Helmet'?.41:.66,0,scale*.14);
+        // 離遠時臉部模型會抓不到：改用身體模型的兩耳定位，大小跟有抓到臉時一致
+        const ears=[point(7),point(8)], size=fit.U*config().head/110;
+        const spot=ears[0]&&ears[1]?ears[0].clone().lerp(ears[1],.5):onTorso(0,.23);
+        for(const n of ['Helmet','Visor'])place(n,vec(0,1.71,.025),spot,size,rot,n==='Helmet'?.41:.66,0,size*.14,fit.yaw);
       }
     }
     if(a&&b&&nose&&eyes&&a.distanceTo(b)>1){
