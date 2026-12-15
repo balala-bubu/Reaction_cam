@@ -70,7 +70,7 @@ export class Engine {
 
   // 'fast'＝手部模型每次偵測都跑（0.9.6：開槍這種靠手腕一甩的觸發器，隔一次才跑會慢 0.1 秒、連發不順）
   needsHands() {
-    if (this.force?.hands) return 'fast';
+    if (this.armorPreview || this.force?.hands) return 'fast';
     if (this.previewAxes) return 'fast';
     const on = this.states.filter((st) => st.needs.has('hands') && this.cfg(st.r.id).enabled !== false);
     if (!on.length) return false;
