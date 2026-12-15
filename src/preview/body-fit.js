@@ -38,6 +38,7 @@ export function bodyFit() {
     get value() { return s; },
     update(input, dt) {
       const m = measure(input);
+      if (!(m.U > 0 && m.wide > 0 && m.tall > 0)) return s || m; // 壞資料不要混進來
       if (!s) return (s = m);
       const slow = 1 - Math.exp(-dt / 140), quick = 1 - Math.exp(-dt / 70);
       for (const k of ['U', 'tall', 'wide']) s[k] *= (m[k] / s[k]) ** slow;

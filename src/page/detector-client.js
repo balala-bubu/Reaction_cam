@@ -77,7 +77,7 @@ export class DetectorClient {
     createImageBitmap(frame, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'low' })
       .then((bitmap) => {
         if (this.sentAt !== now) { bitmap.close(); return; }
-        this.port.postMessage({ type: 'frame', bitmap, id: now, hands, seg, pose: !!wantPose }, [bitmap]);
+        this.port.postMessage({ type: 'frame', bitmap, id: now, hands, seg, pose: wantPose }, [bitmap]);
       })
       .catch(() => { if (this.sentAt === now) this.inflight = false; });
   }

@@ -73,8 +73,8 @@ export class Engine {
     if (this.armorPreview || this.force?.hands) return 'fast';
     if (this.previewAxes) return 'fast';
     const on = this.states.filter((st) => st.needs.has('hands') && this.cfg(st.r.id).enabled !== false);
-    if (!on.length) return false;
-    return on.some((st) => st.det.fastHands) ? 'fast' : true;
+    if (on.some((st) => st.det.fastHands)) return 'fast';
+    return on.length > 0 || !!this.armorListening; // 裝甲聽拍手也要看手
   }
 
   // 身體姿勢（手肘）：有啟用的反應需要才跑

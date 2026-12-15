@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fly, capturePose } from './flight-rig.js';
 import { duration, plume } from './flight.js';
-import { doubleClap } from './clap.js';
+import { doubleClap, clapDistance } from './clap.js';
 import { bodyFit, LOOK } from './body-fit.js';
 import { makeHand } from './armor-hands.js';
 import { palmBlast, drawBlast } from './palm-blast.js';
@@ -54,12 +54,12 @@ export function mountArmor(video, engine, config) {
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
   let hands3d, liners;
   let blast=palmBlast(), shots=[], chargeSound={};
-  const sounds={}, held=[], body=bodyFit();
+  const sounds={}, held=[], body=bodyFit(), apart=clapDistance();
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   launch.disabled=true;
-  let anchor, background, person, composite;
+  let anchor, background, person, composite, hinted=-Infinity;
   function endFlight(){
     elapsed=null; anchor=null;
     if(composite)composite.canvas.hidden=true;
@@ -212,15 +212,18 @@ export function mountArmor(video, engine, config) {
     if(!enabled && !engine.armorListening) return;
     const now=performance.now();
     if(enabled){frame=f; seen=now;}
-    const p=f.pose?.pts,w=video.videoWidth,h=video.videoHeight;
-    const dist=(i,j)=>Math.hypot((p[i*4]-p[j*4])*w,(p[i*4+1]-p[j*4+1])*h);
-    const valid=p&&[11,12,15,16].every(i=>p[i*4+3]>.5);
+    const w=video.videoWidth,h=video.videoHeight;
     if(elapsed!==null || !video.srcObject || !engine.enabled)return;
     if(!enabled){
-      if(!start.disabled && clap(valid?dist(15,16)/dist(11,12):NaN,now))start.click();
+      if(start.disabled)return;
+      const d=apart(f,w,h,now);
+      if(clap(d,now)){start.click();return;}
+      // 還沒著裝時告訴使用者現在看到什麼，才知道為什麼沒反應
+      const hint=clap.count?'拍到一下，再拍一下！':Number.isFinite(d)?'看到雙手了 · 拍手兩下著裝':'看不到雙手，請讓臉和雙手入鏡，或按「測試觸發」';
+      if(now-hinted>(clap.count?0:500)){hinted=now;if(status.textContent!==hint)status.textContent=hint;}
       return;
     }
-    if(clap(valid?dist(15,16)/dist(11,12):NaN,now)) toggle();
+    if(clap(apart(f,w,h,now),now)) toggle();
     if(dressed && progress===1 && w && h){
       interaction=controls(f,w,h,now);
       if(interaction.tap)visor.click();
