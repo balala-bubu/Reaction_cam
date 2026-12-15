@@ -2,6 +2,7 @@
 // 工作：1) 插入偵測器 iframe  2) 把設定從 chrome.storage 轉交給頁面指令碼 page.js
 import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
 import { EXT_ID, msg } from '../lib/ext-id.js';
+import { LEARNING_KEY, cleanItem, cleanItems, validId } from '../lib/learning.js';
 import { withBundled } from '../lib/bundled.js';
 
 const FRAME_ID = `reaction-cam-detector-${EXT_ID}`;
@@ -23,6 +24,23 @@ function sendSettings() {
     const settings = await withBundled(mergeSettings(res[STORAGE_KEY]));
     window.postMessage({ type: msg('rc-settings'), settings }, location.origin);
   });
+}
+
+// 誤判回饋的學習樣本（0.19.0）：跟設定分開存，改一筆不用重送所有圖片音效
+function sendLearning() {
+  chrome.storage.local.get(LEARNING_KEY, (res) => {
+    window.postMessage({ type: msg('rc-learning'), learning: { items: cleanItems(res[LEARNING_KEY]) } }, location.origin);
+  });
+}
+let learnQueue = Promise.resolve(); // 排隊寫，連按兩下才不會互相蓋掉
+function saveLearning(id, item) {
+  if (!validId(id)) return;
+  learnQueue = learnQueue.then(async () => {
+    const items = cleanItems((await chrome.storage.local.get(LEARNING_KEY))[LEARNING_KEY]);
+    const c = cleanItem(item);
+    if (c) items[id] = c; else delete items[id];
+    await chrome.storage.local.set({ [LEARNING_KEY]: { version: 1, items } });
+  }).catch((e) => console.warn('[reaction-cam] 學習資料寫入失敗', e));
 }
 
 // 彈窗問狀態 → 問頁面 → 回覆彈窗（頁面沒回應就回報 page:false）
@@ -47,9 +65,12 @@ document.addEventListener('DOMContentLoaded', insertDetector);
 sendSettings();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[STORAGE_KEY]) sendSettings();
+  if (area === 'local' && changes[LEARNING_KEY]) sendLearning();
 });
 window.addEventListener('message', (ev) => {
   if (ev.source === window && ev.data?.type === msg('rc-want-settings')) sendSettings();
+  if (ev.source === window && ev.data?.type === msg('rc-want-learning')) sendLearning();
+  if (ev.source === window && ev.data?.type === msg('rc-save-learning')) saveLearning(ev.data.id, ev.data.item);
   if (ev.source === window && ev.data?.type === msg('rc-save-settings')) {
     // 除錯面板裡調整門檻時寫回 storage
     chrome.storage.local.get(STORAGE_KEY, (res) => {

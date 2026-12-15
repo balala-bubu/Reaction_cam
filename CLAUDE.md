@@ -226,3 +226,13 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 掌心炮 `src/preview/palm-blast.js`：手掌張開朝鏡頭 700ms → 發射，一直張著會連發；方向＝掌心法線（正對鏡頭＝往鏡頭爆開）；敲太陽穴時不集氣。內建音 palmCharge／palmBlast。
 - 手背朝鏡頭時左右標籤會標反 → armorControls 先用身體手腕判斷左右，再判斷手心手背。
 - 逐格預覽 `python3 test/armor_offline.py <輸出夾>`（假人＋假關鍵點）。測試 `test/palm-blast.test.mjs`。**待使用者實測：真人手的貼合、集氣時間、平常說話比手勢會不會誤射。**
+
+## 0.19.0：誤判回饋（第四、五階段的第一步）
+- `lib/gesture-history.js`（最近 8 秒特徵＋分數，只在記憶體；觸發當下前 1.5 秒～後 0.7 秒另外留 3 分鐘）→ `page/feedback.js`（按鈕與流程，Meet 面板和試鏡頁共用 `feedbackBox`）→ `lib/learning.js`（純函式：門檻計算、樣本格式）→ bridge 存 `rcLearning`（跟 rcSettings 分開，存檔資料夾一起備份）。**不要放 IndexedDB**：Meet 頁面讀不到擴充的那一份。
+- 門檻比的是「能維持 holdMs 的最高分」（`sustained`），不是所有畫格的百分位。每次從 `base`（學習前門檻）重算，撤銷＝拿掉最後一筆；使用者自己拉過滑桿就以他拉的為新 base。只有誤觸樣本時一次最多 +0.15、不超過 0.9（很多觸發器滿分是 1，超過就永遠不會觸發）。正確／誤觸分數重疊時不動門檻。
+- `st.tunable`＝調門檻有用的反應。甩動類（`event`）、分數只有 0／1 的（觸發器 `binary: true`）、沒有 threshold 設定的只收集樣本。**新觸發器分數只有 0／1 時要標 `binary: true`。**
+- 樣本裡有特徵（手形、18 個表情係數、手肘手腕），之後 KNN 直接用。
+- 「做了沒觸發」若分數其實有到，只說明原因（別的效果在播／維持不夠久），不調門檻。
+- 「教它認我的動作」的提示原本寫死「挑起一邊眉毛」，改成該反應的動作名。
+- 測試 `node test/feedback.test.mjs`、`python3 test/feedback_e2e.py <y4m> <截圖夾>`（真的擴充＋嚴格 CSP，分數是塞的）。**待使用者實測：真人誤觸後門檻調整的幅度夠不夠。**
+- 下一步：11 個有「教它認」的反應做個人校正 → 自訂動作改 KNN＋衝突警告 → 再決定 DTW。
