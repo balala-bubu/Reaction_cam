@@ -215,3 +215,7 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 觸發器：雷擊 swing 1.3→0.9 掌、0.45 秒內、往下 > 左右 0.8 倍，**加「直直往下」：位移 ≥ 0.8 × 走過的路徑**（不然放寬後畫圈甩鎚的半圈會被當雷擊）；手剛不見過就拿 0.8 秒內的位置比。集雷：手掌中心到額頭高度（+0.1 臉長）就算、chargeHold 2000→1200；手舉出畫面上緣（最後看到 y<0.2）繼續算舉高、4 秒才算放掉；集雷後放下來沒揮 1.5 秒散掉。info.chargeMs、strike.power（集雷越久越大）。
 - 效果：雷雨 storm＝smooth(chargeMs, 0, 3500)：另一層 multiply 把畫面壓到接近黑（中間留一點亮）、滿天往下的閃電樹（每道 260ms 閃兩下、70% 劈到地上噴火花、雲裡亮一片）、空中電火花、偶爾雷聲（soundStrike，至少隔 2.2 秒）；大雷擊分岔數＋震動跟 power 加大。甩鎚 spinLvl>0.2 起 spinElec：沿殘影圈竄閃電＋鎚頭到手的電弧。砸到鏡頭：22 道閃電樹劈到畫面邊（竄 0.9 秒）、三次閃光、撞擊點爆光、大量火花、震 0.09／900ms。
 - 測試加了：舉到額頭 1.3 秒集雷、往下揮 1 個手掌、手舉出畫面上緣還握著＋集雷、從畫面外往下揮＝大雷擊。
+
+## 0.17.2：鋼鐵人裝甲載入變快
+- 出貨的 `models/ArmorVisor.glb` 改用 `assets/armor/ArmorVisor-lite.glb`（貼圖轉 WebP q88＋去重＋頂點量化，8.9→4.0 MB，畫面差異平均 <1/255）；原檔 ArmorVisor.glb 留作來源和測試。重做壓縮：gltf-transform（textureCompress webp、dedup、prune、quantize）。
+- `src/preview/armor.js` 相機開啟（loadedmetadata）1 秒後背景預載＋解析模型（`fetchModel` 共用同一個 promise），按「測試觸發」時直接用。**不要用 requestIdleCallback**：偵測器忙時會被拖很久。

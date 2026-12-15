@@ -21,7 +21,7 @@
 | kamehameha | hands | 龜派氣功：一手在上、一手在下捧球＝集氣；兩手腕靠攏掌心相對往前推＝發射（info.push） | `window`：集氣姿勢放掉後多久內換成發射姿勢還算（毫秒），預設 1500 |
 | thumbBlow | hands | 三檔：大拇指放嘴巴吹氣（四指握拳）；吹夠久後拇指離開嘴巴＝info.push（拳頭變大） | `minBlow`：至少吹多久，拇指離開才算（毫秒），預設 600；`window`：吹氣停下後多久內離開嘴巴還算（毫秒），預設 1200 |
 | spiderWeb | hands | 蜘蛛人手勢（食指＋小指伸直、中間兩指彎）揮一下＝往揮的方向射出蜘蛛絲（info.shot） | `swing`：揮多遠才算（幾個手掌長，0.35 秒內），預設 1.3；`gap`：兩發之間至少隔多久（毫秒），預設 350；`push`：往鏡頭推：手掌變大幾倍才算（0.35 秒內），預設 1.35 |
-| fingerGun | hands | 手槍手勢（食指／拇指伸直、其他三指彎）往上一翹＝開槍（info.shot：槍口位置與方向） | `flick`：槍管往上抬幾度才算開槍（0.35 秒內），預設 12；`gap`：兩槍之間至少隔多久（毫秒），預設 150 |
+| fingerGun | hands | 手槍手勢（食指／拇指伸直、其他三指彎）往上一翹＝開槍（info.shot：槍口位置與方向） | `prepareMs`：L 形預備時間（毫秒），預設 140；`flick`：槍管往上抬幾度才算開槍（0.35 秒內），預設 12；`gap`：兩槍之間至少隔多久（毫秒），預設 150 |
 | mouthClosed | face | 嘴巴閉著（不能張嘴） | `closed`：jawOpen 低於多少算滿分，預設 0.08；`open`：jawOpen 到多少就算張嘴（0 分），預設 0.22 |
 | handsBehindHead | pose | 雙手抱在頭後面（手肘張開抬高、手腕在頭旁邊），用身體姿勢模型 | `near`：手腕離頭中心多近（幾個肩寬）算滿分，預設 0.7；1.0 以外為 0 |
 | handsNotInFront | hands | 看得到的手都貼在頭邊（不在臉前面、下巴以下、離頭很遠或舉很高）；沒看到手＝滿分 |  |
@@ -54,7 +54,7 @@
 | fingerGun | 手槍開槍：比手槍手勢往上一翹，槍口噴出火光與火花、冒煙，槍口前方留下彈孔，停一下再淡掉；手勢比著可以一直連發 | `stayMs`：彈孔停留多久才開始淡掉，預設 3000；`fadeMs`：彈孔淡掉要多久，預設 1000；`holeSize`：彈孔大小（畫面高度的幾倍），預設 0.09 |
 | floatUp | 圖片在畫面裡慢慢往上飄到定點停住、輕輕浮動，最後淡出（可配背景音樂） | `durationMs`：總長度，預設 6000（matchSound 且有音樂時改用音樂長度）；`matchSound`：true＝有上傳音樂時，圖片停留到音樂播完（3～30 秒），預設 true；`size`：圖片大小（畫面的幾倍），預設 0.55；`fromY`：一開始的位置（圖片中心在畫面高度的幾成），預設 0.72；`toY`：飄到的定點（畫面高度的幾成），預設 0.42；`riseMs`：飄到定點要多久，預設 1800 |
 | otherWorld | 異世界之框：兩手四個指尖圍成的四邊形裡變成另一種色調（背景藍、人變紅），邊緣白線，框跟著手指；手指捏起來或手放開就淡掉 | `look`：框內背景的濾鏡（CSS filter 字串），預設 偏藍冷色；`lookPerson`：框內人身上的濾鏡（CSS filter 字串），預設 偏紅暖色；`lineWidth`：白線粗細（畫面高度的幾倍），預設 0.005；`fadeMs`：結束時框和顏色淡掉要多久，預設 280；`cancelMs`：結束時螢光粒子散完要多久，預設 1200 |
-| claws | 金屬爪：握拳往下甩一下，指節間伸出三片金屬爪、一直黏在手上跟著拳頭轉；揮動時爪尖噴火花、劃過的地方留下一下子的刀痕；再甩一下收回 | `clawLen`：爪子長度（幾個手掌長），預設 1.45；`outMs`：伸出來要多久，預設 150；`inMs`：收回去要多久，預設 200；`leadMs`：往前預測多久，補償偵測延遲（毫秒），預設 80；爪子落後手就調大，會超過手就調小；`lostMs`：偵測暫時抓不到手時，爪子留著多久（毫秒），預設 700；`minTravel`：一刀至少劃多遠才出聲（畫面高的幾倍），預設 0.12；`stab`：往鏡頭刺穿螢幕：true 開、false 關，預設 false（0.10.3 使用者：太容易觸發，先關掉）；`stabGrow`：往鏡頭刺：0.3 秒內手掌變大幾倍才算，預設 1.3；`holeMs`：刺穿的洞留多久（毫秒），預設 1600；`slashSpeed`：爪尖每秒移動幾個畫面高才算「揮」（出現火花、刀痕），預設 1.4；`markMs`：刀痕停留多久，預設 450 |
+| claws | 金屬爪：握拳往下甩一下，指節間伸出三片金屬爪、一直黏在手上跟著拳頭轉；揮動時爪尖噴火花、劃過的地方留下一下子的刀痕；再甩一下收回 | `clawLen`：爪子長度（幾個手掌長），預設 1.45；`outMs`：伸出來要多久，預設 150；`inMs`：收回去要多久，預設 200；`leadMs`：往前預測多久，補償偵測延遲（毫秒），預設 32；爪子落後手就調大，會超過手就調小；`lostMs`：偵測暫時抓不到手時，爪子留著多久（毫秒），預設 420；`minTravel`：一刀至少劃多遠才出聲（畫面高的幾倍），預設 0.12；`stab`：往鏡頭刺穿螢幕：true 開、false 關，預設 false（0.10.3 使用者：太容易觸發，先關掉）；`stabGrow`：往鏡頭刺：0.3 秒內手掌變大幾倍才算，預設 1.3；`holeMs`：刺穿的洞留多久（毫秒），預設 1600；`slashSpeed`：爪尖每秒移動幾個畫面高才算「揮」（出現火花、刀痕），預設 1.4；`markMs`：刀痕停留多久，預設 450 |
 | bubble | 吹泡泡：比 OK 圈圈裡出現泡泡膜，靠近嘴巴吹氣泡泡越吹越大，嘴巴離開或圈圈合起來泡泡就飄走；手指戳到會破掉 | `minR`：最小的泡泡半徑（畫面高的幾倍），預設 0.05；`maxR`：吹到最久時的泡泡半徑（畫面高的幾倍），預設 0.17；`lifeMs`：泡泡最多飄多久（毫秒），預設 9000（要跟觸發器的 lifeMs 一樣）；`rise`：往上浮的速度（每秒幾個畫面高），預設 0.06 |
 | neonMark | 螢光 O／X：畫面中間一筆畫出霓虹 O 或 X，噴出螢光粒子，畫面四邊亮起同色光暈 | `mark`："O" 或 "X"；`color`：主色 [r, g, b]，預設 O 螢光綠、X 螢光紅；`durationMs`：總長度，預設 2000；`size`：符號大小（畫面高的幾倍），預設 0.62 |
 | headSquash | 敲頭 → 頭被壓扁：頭頂往下壓、左右撐寬，冒出腫包和繞圈的星星，過一下像彈簧一樣彈回來 | `squash`：壓扁到原本高度的幾倍，預設 0.52；`squashMs`：壓扁維持多久才彈回來（毫秒），預設 1500；`bump`：腫包大小 0～1.5，預設 1（0＝不要腫包）；`cancelMs`：結束時星星淡掉要多久，預設 250 |
@@ -62,7 +62,7 @@
 | customShow | 自訂動作的呈現方式：popup 彈出、full 全螢幕、fly 從旁邊飛進來、follow 跟著手 | `mode`：popup / full / fly / follow；`durationMs`：長度，預設 2200；`size`：圖片大小（畫面高的幾倍），預設 0.6；`side`：fly 從哪邊來：left / right / bottom；`label`：沒有圖片時顯示的文字 |
 | deathBall | 死亡球：食指舉過頭，指尖上方集出越來越大的洋紅色發光能量球（照亮整個畫面、電弧、電漿流動）；手一甩就往那個方向丟出去爆炸，往鏡頭推就砸向螢幕；手放下沒甩→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 7000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.42；`flyMs`：飛出去要多久（最大的球），預設 600；小球比較快；`boomMs`：爆炸多久，預設 2000；`cancelMs`：取消時散掉要多久，預設 500 |
 | spiritBomb | 元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 8000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.85（直徑比畫面還高）；`flyMs`：飛出去要多久（最大的球），預設 700；小球比較快；`boomMs`：爆炸多久，預設 2200；`cancelMs`：取消時散掉要多久，預設 600 |
-| mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 110；`throwMs`：丟出去到飛回手上要多久（毫秒），預設 1500 |
+| mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 32；`throwMs`：丟出去到飛回手上要多久（毫秒），預設 1500 |
 | fireworks | 放煙火：畫面變成夜晚，從畫面底部升空一整場 5 秒的煙火秀（菊花、垂柳、星塵、二次爆裂），煙火在你後面的天空綻放，顏色照亮人和房間 | `count`：煙火數量 4～36，預設 18（越多越熱鬧也越吃效能）；`night`：畫面變暗的程度 0～1，預設 0.8；`light`：煙火照亮畫面的強度 0～2，預設 1；`res`：煙火渲染寬度（像素），預設 960（電腦慢可以調低） |
 
 內建合成音效（fallbackSound）：bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike、fireworks
@@ -85,11 +85,11 @@
 | kamehameha | 雙手上下捧球集氣 → 龜派氣功（手腕靠攏往前推發射） | kamehameha（維持 250ms，冷卻 1500ms） | kamehameha | threshold(range)、sound(audio)、soundFire(audio) |
 | gear-third | 大拇指放嘴巴吹氣 → 三檔（拳頭變巨大） | thumbBlow（維持 200ms，冷卻 1500ms） | gearThird | threshold(range)、sound(audio)、soundFire(audio)、soundPunch(audio) |
 | spider-web | 蜘蛛人手勢揮一下 → 射出蜘蛛絲 | spiderWeb（維持 0ms，冷卻 300ms） | spiderWeb | threshold(range)、sound(audio)、soundStick(audio) |
-| finger-gun | 手槍手勢往上翹 → 開槍（火花＋彈孔） | fingerGun（維持 0ms，冷卻 250ms） | fingerGun | threshold(range)、flick(range)、sound(audio) |
+| finger-gun | 手槍手勢往上翹 → 開槍（火花＋彈孔） | fingerGun（維持 0ms，冷卻 250ms） | fingerGun | prepareMs(range)、threshold(range)、flick(range)、sound(audio) |
 | hands-head-calm | 抱頭閉嘴 → whistle baby | handsBehindHead ＋ handsNotInFront ＋ mouthClosed（維持 400ms，冷卻 2500ms） | floatUp | threshold(range)、image(image)、sound(audio) |
 | finger-frame | 拇指食指互碰後拉開 → 異世界之框 | fingerFrame（維持 100ms，冷卻 300ms） | otherWorld | threshold(range) |
 | hands-overlap | 雙手交疊手背朝上 → 飄起來＋背景音樂 | handsOverlapBack ＋ wristsTogether（維持 300ms，冷卻 2500ms） | floatUp | threshold(range)、needBack(toggle)、image(image)、sound(audio) |
-| claws | 握拳往下甩 → 伸出金屬爪／再甩一次收回 | clawFlick（維持 0ms，冷卻 300ms） | claws | swing(range)、sound(audio)、soundBack(audio)、soundSlash(audio)、soundStab(audio) |
+| claws | 握拳停穩再下甩 → 伸出金屬爪／停穩下甩並彈回收起 | clawFlick（維持 0ms，冷卻 300ms） | claws | prepareMs(range)、swing(range)、clawLen(range)、spread(range)、sound(audio)、soundBack(audio)、soundSlash(audio)、soundStab(audio) |
 | bubble | 比 OK 吹氣 → 吹泡泡（戳到會破） | okBubble（維持 150ms，冷卻 300ms） | bubble | threshold(range)、sound(audio) |
 | mark-o | 雙手在頭上比大圈 → 螢光 O | armsCircle（維持 250ms，冷卻 1500ms） | neonMark | threshold(range)、sound(audio) |
 | mark-x | 雙手在胸前交叉 → 螢光 X | armsCross（維持 250ms，冷卻 1500ms） | neonMark | threshold(range)、sound(audio) |

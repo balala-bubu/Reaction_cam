@@ -15,7 +15,8 @@ mkdirSync(out, { recursive: true });
 cpSync('extension', out, { recursive: true });
 // Ship only the articulated preview asset. The source rig stays in the repository.
 rmSync(`${out}/models/armor-fit.glb`, { force: true });
-cpSync('assets/armor/ArmorVisor.glb', `${out}/models/ArmorVisor.glb`);
+// 出貨用壓縮版（貼圖轉 WebP、去重、頂點量化；畫面差異 <1/255），原檔 ArmorVisor.glb 留在 assets 當來源與測試用
+cpSync('assets/armor/ArmorVisor-lite.glb', `${out}/models/ArmorVisor.glb`);
 cpSync('node_modules/@mediapipe/tasks-vision/wasm', `${out}/wasm`, { recursive: true });
 // 只留非 module 版的 wasm（FilesetResolver 預設用這個），省一半體積
 for (const f of ['vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) rmSync(`${out}/wasm/${f}`, { force: true });

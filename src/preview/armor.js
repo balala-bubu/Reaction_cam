@@ -82,8 +82,17 @@ export function mountArmor(video, engine, config) {
     opened = !opened;
     visor.textContent = opened ? '關閉面罩' : '開啟面罩';
   };
+  // 預先下載＋解析（相機開啟後閒置時開始），按「測試觸發」時通常已經好了
+  let gltfPromise;
+  const fetchModel = () => gltfPromise || (gltfPromise = new GLTFLoader().loadAsync('models/ArmorVisor.glb').catch((e) => { gltfPromise = null; throw e; }));
+  const prefetch = () => {
+    if (renderer || gltfPromise || config().enabled === false) return;
+    // 等相機穩定一下再開始（requestIdleCallback 在偵測器忙的時候會被拖很久，不用）
+    setTimeout(() => fetchModel().catch(() => {}), 1000);
+  };
+  video.addEventListener('loadedmetadata', prefetch);
   async function load() {
-    const gltf = await new GLTFLoader().loadAsync('models/ArmorVisor.glb');
+    const gltf = await fetchModel();
     const gl = new T.WebGLRenderer({alpha:true,antialias:true});
     scene = new T.Scene();
     const env = new RoomEnvironment(), pm = new T.PMREMGenerator(gl);
