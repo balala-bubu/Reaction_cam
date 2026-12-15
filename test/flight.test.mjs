@@ -45,3 +45,22 @@ test('all 21 model sections exit the frame and return with hand and knee down', 
   assert.ok(Math.abs(aboveFloor('RShin',[-.115,.55,0])-20)<2);
   assert.ok(aboveFloor('LShin',[.115,.55,0])>90);
 });
+
+test('off-center takeoff preserves fit and returns to the captured floor',async()=>{
+  const {capturePose}=await import('../src/preview/flight-rig.js');
+  const glb=readFileSync(new URL('../assets/armor/ArmorVisor.glb',import.meta.url));
+  const nodes={};
+  for(const n of JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12))).nodes){
+    const group=new Group();
+    group.position.set(414,37,0); group.scale.setScalar(180);
+    nodes[n.name]={group,base:new Vector3(...n.translation)};
+  }
+  const anchor=capturePose(nodes),ctx=new Proxy({},{get:()=>()=>{}});
+  for(const ms of [0,500,1100,impact]){
+    const f=fly(nodes,ctx,ms,640,480,true,anchor);
+    assert.equal(nodes.Chest.group.scale.x,180);
+    assert.ok(Math.abs(nodes.Pelvis.group.position.x-(414-(ms===impact ? .04*180:0)))<1e-5);
+    if(ms<1100)assert.equal(nodes.Chest.group.position.y,37-f.y);
+  }
+  assert.ok(Math.abs(nodes.RHand.group.localToWorld(nodes.RHand.base.clone()).y-37-.098*180)<.01);
+});
