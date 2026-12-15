@@ -1,3 +1,4 @@
+import { armorControls, drawControls } from './armor-controls.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -27,10 +28,17 @@ export function mountArmor(video, engine) {
   launch.disabled=true;
   launch.onclick=()=>{
     if(!dressed || progress<1 || elapsed!==null || !ready)return;
+    resetControls();
     elapsed=0;
     launch.disabled=true;
   };
+  let controls=armorControls(), interaction;
+  function resetControls(){
+    controls=armorControls();
+    interaction=null;
+  }
   function toggle() {
+    resetControls();
     video.style.translate=""; elapsed=null; launch.disabled=true; dressed = !dressed;
     wear.textContent = dressed ? '卸裝' : '著裝';
   }
@@ -70,6 +78,7 @@ export function mountArmor(video, engine) {
     renderer=gl;
   }
   function stop() {
+    resetControls();
     enabled=engine.armorPreview=false;
     cancelAnimationFrame(raf);
     if(renderer) renderer.domElement.hidden=true;
@@ -105,7 +114,12 @@ export function mountArmor(video, engine) {
     const p=f.pose?.pts,w=video.videoWidth,h=video.videoHeight;
     const dist=(i,j)=>Math.hypot((p[i*4]-p[j*4])*w,(p[i*4+1]-p[j*4+1])*h);
     const valid=p&&[11,12,15,16].every(i=>p[i*4+3]>.5);
+    if(elapsed!==null)return;
     if(clap(valid?dist(15,16)/dist(11,12):NaN,now)) toggle();
+    if(dressed && progress===1 && w && h){
+      interaction=controls(f,w,h,now);
+      if(interaction.tap)visor.click();
+    }
   });
 
   function draw(now) {
@@ -217,8 +231,10 @@ export function mountArmor(video, engine) {
       video.style.translate=dx||dy ? `${dx}px ${-dy}px` : '';
       elapsed=elapsed>=duration?null:Math.min(duration,elapsed+dt);
     }
+    if(interaction && ready && elapsed===null && dressed && progress===1)
+      drawControls(fx,interaction,now,!opened && opening===0,reduced.matches);
     canvas.hidden=progress===0;
-    status.textContent=tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
+    status.textContent=interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
     if(!canvas.hidden)renderer.render(scene,camera);
   }
 }
