@@ -16,7 +16,7 @@ function person(o={}){
   set(11,cx+hw,sy,1,sw*Math.sin(turn)/2);set(12,cx-hw,sy,1,-sw*Math.sin(turn)/2);set(7,cx+sw*.2*Math.cos(turn),fy);set(8,cx-sw*.2*Math.cos(turn),fy);
   for(const [s,n,k] of [[1,'L',0],[-1,'R',1]]){
     const wr=h[n]||{x:cx+s*sw*.75,y:sy+sw*.98};
-    const sx=cx+s*hw,mx=(sx+wr.x)/2+s*sw*.16,my=(sy+wr.y)/2+sw*.22;
+    const sx=cx+s*hw,mx=(sx+wr.x)/2+(o.straight?0:s*sw*.16),my=(sy+wr.y)/2+(o.straight?0:sw*.22);
     set(13+k,mx,my);set(15+k,wr.x,wr.y);
     set(23+k,cx+s*D*.3,sy+sw*1.42,o.full?1:.1);set(25+k,cx+s*D*.32,sy+sw*2.62,o.full?1:.1);set(27+k,cx+s*D*.33,sy+sw*3.8,o.full?1:.1);
   }

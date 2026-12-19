@@ -3,7 +3,8 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fly, capturePose } from './flight-rig.js';
-import { duration, plume } from './flight.js';
+import { duration, plume, HOLD, advanceFlight } from './flight.js';
+import { suitPoses, holdGesture } from './suit-poses.js';
 import { doubleClap, clapDistance } from './clap.js';
 import { bodyFit, LOOK } from './body-fit.js';
 import { makeHand } from './armor-hands.js';
@@ -18,23 +19,29 @@ const clamp = T.MathUtils.clamp;
 const ease = (n) => T.MathUtils.smoothstep(n,0,1);
 
 // Assign each detection once, by wrist proximity in unmirrored camera space.
-function matchHands(hands, wrists, width, w, h) {
+function matchHands(hands, wrists, width, w, h, center) {
   const candidates=[];
   for(const {pts} of hands || []){
     if(!pts || pts.length<63)continue;
     const points=Array.from({length:21},(_,i)=>vec(pts[i*3]*w,(1-pts[i*3+1])*h,pts[i*3+2]*w));
     if(points.some(p=>!Number.isFinite(p.x+p.y+p.z)))continue;
     const span=points[5].distanceTo(points[17]);
-    if(span<width*.045 || span>width*.85)continue;
+    // 手靠近鏡頭時會比肩膀寬很多（0.18.4 以前超過 0.85 個肩寬就丟掉，手套只好畫在猜的位置）
+    if(span<width*.045 || span>width*2.6)continue;
     wrists.forEach((p,i)=>{
       if(!p)return;
       const d=Math.hypot(p.x-points[0].x,p.y-points[0].y);
-      if(d<width*.38)candidates.push({d,i,points});
+      if(d<Math.max(width*.38,span*1.2))candidates.push({d,i,points});
     });
+    candidates.push({d:Infinity,i:-1,points});
   }
   const result=[];
   for(const {i,points} of candidates.sort((a,b)=>a.d-b.d)){
-    if(!result[i]&&!result.includes(points))result[i]=points;
+    if(i>=0){ if(!result[i]&&!result.includes(points))result[i]=points; continue; }
+    if(result.includes(points))continue;
+    // 身體模型的手腕抓不到或抓錯（特寫時常見）：看手在身體中線哪一邊
+    const side=points[0].x>=center.x?0:1;
+    if(!result[side])result[side]=points;
   }
   return result;
 }
@@ -54,16 +61,17 @@ export function mountArmor(video, engine, config) {
   visor.hidden=launch.hidden=true;
   let generation=0;
   let renderer, scene, camera, nodes, enabled=false, dressed=false, opened=false;
-  let hands3d, liners;
+  let hands3d, liners, overlay;
   let blast=palmBlast(), shots=[], chargeSound={};
   const sounds={}, held=[], body=bodyFit(), apart=clapDistance();
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   launch.disabled=true;
-  let anchor, background, person, composite, hinted=-Infinity;
+  let anchor, background, person, composite, hinted=-Infinity, recalled=false;
+  let takeoff=holdGesture(700), chestPose=holdGesture(300,200), chestGun=palmBlast(), chestShots=[], chestHeld=-Infinity, chestArmed=false;
   function endFlight(){
-    elapsed=null; anchor=null;
+    elapsed=null; anchor=null; recalled=false; launch.textContent='起飛';
     if(composite)composite.canvas.hidden=true;
 
   }
@@ -73,6 +81,7 @@ export function mountArmor(video, engine, config) {
     return canvas.getContext('2d');
   }
   launch.onclick=()=>{
+    if(elapsed!==null){ if(elapsed>=HOLD-1&&!recalled){recalled=true;launch.disabled=true;} return; }
     if(!dressed || progress<1 || elapsed!==null || !ready)return;
     resetControls();
     const now=performance.now(), source=engine.scene;
@@ -116,7 +125,7 @@ export function mountArmor(video, engine, config) {
   function resetControls(){
     controls=armorControls();
     interaction=null;
-    blast=palmBlast(); shots=[];
+    blast=palmBlast(); shots=[]; chestGun=palmBlast(); chestShots=[]; chestHeld=-Infinity; chestArmed=false; takeoff=holdGesture(700);
     for(const side of Object.keys(chargeSound))hush(side);
   }
   function toggle() {
@@ -154,7 +163,8 @@ export function mountArmor(video, engine, config) {
     camera.position.z=5000;
     nodes = {};
     gltf.scene.updateMatrixWorld(true);
-    hands3d=[1,-1].map(side=>makeHand(scene,gltf.scene.getObjectByName(side>0?'LHand':'RHand'),side));
+    overlay=new T.Scene(); overlay.environment=scene.environment; overlay.environmentIntensity=scene.environmentIntensity;
+    hands3d=[1,-1].map(side=>makeHand(overlay,gltf.scene.getObjectByName(side>0?'LHand':'RHand'),side));
     for (const mesh of [...gltf.scene.children]) {
       const group = new T.Group();
       group.add(mesh);
@@ -215,6 +225,15 @@ export function mountArmor(video, engine, config) {
     const now=performance.now();
     if(enabled){frame=f; seen=now;}
     const w=video.videoWidth,h=video.videoHeight;
+    // 起飛手勢：著裝完成時起飛；飛走後再做一次＝飛回來
+    if(enabled && dressed && progress===1 && w && h && video.srcObject && engine.enabled){
+      const g=suitPoses(f,w,h);
+      if(takeoff(g.flight,now))launch.onclick();
+      // 胸口砲：張開挺胸停 0.3 秒開始集氣，一直張著會連發
+      if(chestPose(g.chest,now))chestArmed=true;
+      if(g.chest<.35)chestArmed=false;
+      if(elapsed===null && chestArmed && g.chest>=.6)chestHeld=now;
+    }
     if(elapsed!==null || !video.srcObject || !engine.enabled)return;
     if(!enabled){
       if(start.disabled)return;
@@ -284,7 +303,9 @@ export function mountArmor(video, engine, config) {
     ready=!!(tracked || (a&&b&&a.distanceTo(b)>1));
     if(ready||!dressed)progress=clamp(progress+(dressed?1:-1)*dt/3100,0,1);
     const prepared=engine.scene.hasMask(now) && engine.scene.plate;
-    launch.disabled=!prepared||!ready||progress<1||elapsed!==null||!dressed;
+    const away=elapsed!==null&&elapsed>=HOLD-1&&!recalled;
+    launch.disabled=away?false:!prepared||!ready||progress<1||elapsed!==null||!dressed;
+    if(away&&launch.textContent!=='飛回來')launch.textContent='飛回來';
     const pose=frame.pose?.pts, hips=[point(23),point(24)];
     const fit=left&&right ? body.update({left,right,hipL:tracked&&hips[0],hipR:tracked&&hips[1],
       dz:tracked&&pose?(pose[11*4+2]-pose[12*4+2])*w:0, face:a&&b?a.distanceTo(b):0},dt) : null;
@@ -355,7 +376,7 @@ export function mountArmor(video, engine, config) {
       }
       const wrists=[point(15),point(16)];
       const hands=elapsed===null && progress>.43 && now-seen<180
-        ? matchHands(frame.hands,wrists,width,w,h) : [];
+        ? matchHands(frame.hands,wrists,width,w,h,mid) : [];
       for(const [side,id,prefix,shoulder] of [[1,13,'L',left],[-1,14,'R',right]]){
         place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07,fit.yaw);
         const fallback=(p,x,y)=>p.clone().add(vec(x*side*scale,y*scale));
@@ -377,7 +398,8 @@ export function mountArmor(video, engine, config) {
         }
         const hand=smooth[key];
         const wrist=hand?vec(hand[0].x,hand[0].y):wrists[index]??fallback(elbow,.07,-.25);
-        function limb(name,a,b,start,end,delay,z=scale*.14,yaw=0){
+        const glove=hand?hand[0].distanceTo(hand[9])/.123:0; // 模型手掌長 .123
+        function limb(name,a,b,start,end,delay,z=scale*.14,yaw=0,fat=scale){
           if(!a||!b)return;
           const len=a.distanceTo(b);
           if(len<width*.1||len>width*2)return; // 真人大腿約 1.2 個肩寬，太嚴整塊會消失
@@ -387,7 +409,7 @@ export function mountArmor(video, engine, config) {
           const g=nodes[prefix+name].group;
           if(g.visible && progress>=delay+.375){
             const theta=angle(a,b);
-            const thickness=clamp(scale/size,.55,3);
+            const thickness=clamp(fat/size,.55,4);
             g.updateMatrix();
             g.matrixAutoUpdate=false;
             g.matrix.premultiply(new T.Matrix4().makeTranslation(a.x,a.y,z)
@@ -397,8 +419,8 @@ export function mountArmor(video, engine, config) {
               .multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-z)));
           }
         }
-        limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12);
-        limb('Forearm',elbow,wrist,vec(.45*side,1.28),vec(.635*side,1.10),0);
+        limb('UpperArm',shoulder,elbow,vec(.25*side,1.48),vec(.45*side,1.28),.12,scale*.14,0,Math.max(scale*1.18,glove*.95));
+        limb('Forearm',elbow,wrist,vec(.45*side,1.28),vec(.635*side,1.10),0,scale*.14,0,Math.max(scale*1.12,glove*1.08));
         place(prefix+'Hand',vec(.635*side,1.1),wrist,scale,angle(elbow,wrist)-angle(vec(0,0),vec(.185*side,-.18)),.05,side,scale*.14);
         // 抓到手：同一隻模型手改用骨架，手指跟著彎；沒抓到就用原本的姿勢
         if(hand && hands3d[index].ok && nodes[prefix+'Hand'].group.visible && progress>=.43){
@@ -472,15 +494,34 @@ export function mountArmor(video, engine, config) {
       layer.style.opacity=String(1-ease((elapsed-duration+440)/440));
       layer.style.translate=f.dx||f.dy ? [f.dx+'px',f.dy+'px'].join(' ') : '';
       if(elapsed>=duration)endFlight();
-      else elapsed=Math.min(duration,elapsed+dt);
+      else elapsed=advanceFlight(elapsed,dt,recalled);
     }
     if(interaction && ready && elapsed===null && dressed && progress===1){
       drawControls(fx,interaction,now,!opened && opening===0,reduced.matches);
-      drawBlast(fx,shots,now,reduced.matches);
+      // 胸口砲：反應爐（模型座標 0,1.446,.15）跟著胸甲走
+      const chest=nodes.Chest.group;
+      if(chest.visible){
+        chest.updateMatrixWorld();
+        const c=vec(0,1.446,.15).applyMatrix4(chest.matrixWorld), edge=vec(.045,1.446,.15).applyMatrix4(chest.matrixWorld);
+        const r=Math.max(8,c.distanceTo(edge))*2.4;
+        const out=chestGun(now-chestHeld<250?[{side:'chest',x:c.x,y:h-c.y,r,dx:0,dy:0}]:[],now);
+        chestShots=out.guns;
+        for(const g of chestShots)Object.assign(g,{x:c.x,y:h-c.y,r});
+        for(const {type} of out.events){
+          hush('chest');
+          if(type==='charge')chargeSound.chest=play('palmCharge');
+          if(type==='fire'){play('palmBlast');recoil();}
+        }
+      }
+      drawBlast(fx,[...shots,...chestShots],now,reduced.matches);
     }
     canvas.hidden=progress===0;
-    status.textContent=dressed && progress===1 && !prepared && elapsed===null?'正在準備去背，建議先拍背景':interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
-    if(!canvas.hidden)renderer.render(scene,camera);
+    status.textContent=elapsed!==null&&elapsed>=HOLD-1&&!recalled?'飛走了 · 再做一次起飛動作（或按「飛回來」）召回':dressed && progress===1 && !prepared && elapsed===null?'正在準備去背，建議先拍背景':interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
+    if(!canvas.hidden){
+      renderer.render(scene,camera);
+      // 抓到的手另外畫一次、清掉深度：手舉到胸前或伸向鏡頭時不會被手臂或胸甲蓋住
+      renderer.autoClear=false; renderer.clearDepth(); renderer.render(overlay,camera); renderer.autoClear=true;
+    }
   }
   return {start,visor,launch,status,sync(){
     const on=config().enabled!==false;

@@ -105,10 +105,17 @@ export function drawControls(c,state,now,closed,reduced){
     c.ellipse(x,y,width*.105,width*.028,0,0,Math.PI*2);
     c.fill();c.stroke();
   }
+  c.shadowBlur=0;
   for(const {x,y,r} of palms){
-    c.lineWidth=Math.max(1,r*.08);
-    c.beginPath();c.arc(x,y,r*.6,0,Math.PI*2);c.fill();
-    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();
+    // 掌心推進器的光：放射漸層疊加（平塗圓＋描邊看起來像貼紙）
+    const pulse=reduced?1:1+.06*Math.sin(now/90);
+    for(const [R,stops] of [[r*2.4,[[0,'rgba(120,220,255,.45)'],[.35,'rgba(40,150,255,.18)'],[1,'rgba(0,80,255,0)']]],
+                            [r*.85,[[0,'rgba(255,255,255,.95)'],[.3,'rgba(205,248,255,.8)'],[.7,'rgba(70,200,255,.25)'],[1,'rgba(0,140,255,0)']]]]){
+      const g=c.createRadialGradient(x,y,0,x,y,R*pulse);
+      for(const [o,col] of stops)g.addColorStop(o,col);
+      c.fillStyle=g;c.fillRect(x-R*pulse,y-R*pulse,R*2*pulse,R*2*pulse);
+    }
+    c.fillStyle='#bdf3ff';
     for(let i=0;i<14;i++){
       const t=(i*.618+(reduced?0:now/850))%1;
       const a=i*2.4+t, radius=r*(1+1.3*t);

@@ -23,8 +23,16 @@ fit=[('a_near',"run(900,()=>person())"),
  ('d_turn',"run(900,()=>person({"+F%(120,190,",turn:.8")+"}))"),('e_turn_near',"run(900,()=>person({turn:-.7}))"),
  ('f_takeoff',"run(900,()=>person({"+F%(120,190,"")+"})).then(()=>{A.launch.onclick();return run(120,()=>person({"+F%(120,190,"")+"}))})"),
  ('g_landed',"run(3000,()=>person({"+F%(120,190,"")+"}))")]
+close=[('h_bighand',"run(900,()=>person({hands:{R:{x:470,y:300,size:230,tilt:.2}}}))"),
+ ('i_bighand2',"run(600,()=>person({hands:{L:{x:900,y:330,size:260,rot:-.3}}}))"),
+ ('j_chest_charge',"run(1200,()=>person({straight:1,hands:{L:{x:900,y:400,hidden:1},R:{x:380,y:400,hidden:1}}}))"),
+ ('k_chest_fire',"run(330,()=>person({straight:1,hands:{L:{x:900,y:400,hidden:1},R:{x:380,y:400,hidden:1}}}))"),
+ ('l_fly',"run(300,()=>person()).then(()=>run(1200,()=>person({straight:1,hands:{L:{x:790,y:720,hidden:1},R:{x:490,y:720,hidden:1}}})))"),
+ ('m_away',"run(2500,()=>person())"),
+ ('n_recall',"run(900,()=>person({straight:1,hands:{L:{x:790,y:720,hidden:1},R:{x:490,y:720,hidden:1}}})).then(()=>run(900,()=>person()))"),
+ ('o_landed',"run(2600,()=>person())")]
 # 第二個參數選哪一組：fit＝貼身、palm＝手與掌心炮
-shots=fit if len(sys.argv)>2 and sys.argv[2]=='fit' else palm
+shots={'fit':fit,'close':close}.get(sys.argv[2] if len(sys.argv)>2 else '',palm)
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-proxy-server','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']);pg=b.new_page(viewport={'width':1280,'height':720})
     pg.on('pageerror',lambda e:print('ERR',e));pg.on('console',lambda m:m.type in('error','warning') and 'GPU stall' not in m.text and print(m.text[:300]))

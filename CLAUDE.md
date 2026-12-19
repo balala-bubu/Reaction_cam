@@ -243,3 +243,11 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 鋼鐵人著裝中 `engine.armorDressed`（armor.js 的 toggle／stop 設定）：engine.onFrame 跟雷神一樣 return，不觸發別的反應（卸裝靠拍手，armor.js 自己處理）。
 - 面罩掀開角度改成常數 `VISOR_OPEN=1.45`（約 83°，原 0.8375＝48° 會擋住眼睛）、`VISOR_LIFT`、`VISOR_BACK`（armor.js 最上面）。逐格看：臨時腳本照 test/armor_offline.py 做，開 `A.visor.onclick()` 後截圖。
 - 試鏡頁每個大類別有總開關（`#catsw`）：關閉＝把這類每個反應的 enabled 存進 `settings.catStash[類別]` 再全部關掉；打開＝照存的還原（單獨關掉的維持關掉）。關閉期間勾勾不能點（會提示）。**狀態靠 catStash 是否存在判斷，不要另外存旗標。**
+
+## 0.19.0：特寫時的手、起飛召回、胸口砲
+- 使用者截圖：特寫時真手被裝甲前臂蓋住、手套比真手小又歪。原因：matchHands 丟掉掌寬 >0.85 肩寬的手（手靠近鏡頭一定超過）→ 手套只好畫在身體模型猜的手腕。改成上限 2.6 肩寬、身體手腕對不上時看手在身體中線哪邊。
+- 抓到的手另外放 `overlay` 場景，render 主場景後 clearDepth 再畫，手套永遠在手臂／胸甲上面。前臂／上臂粗細取 max(1.12～1.18×scale, 手套大小)。
+- 掌心指示改成放射漸層光（原本平塗圓＋描邊像貼紙）。
+- `src/preview/suit-poses.js`：起飛＝兩手臂打直往下、手腕微張（drop ≥1.25 肩寬、手肘夾角接近 180°）停 700ms；胸口砲＝兩手往兩側張開（手腕在肩膀外 ≥0.55 肩寬、不往下垂）停 300ms，一直張著連發（共用 palmBlast 狀態機與 drawBlast，位置＝胸甲反應爐模型座標 0,1.446,.15）。`holdGesture` 要放開才算下一次。
+- 起飛後停在 `HOLD`（1150ms，裝甲在畫面外），再做一次起飛手勢或按「飛回來」才降落（`advanceFlight`）。
+- 這些手勢要看得到手肘和手腕，特寫坐著時做不出來。預覽 `python3 test/armor_offline.py <夾> close`；測試 `test/suit-poses.test.mjs`。
