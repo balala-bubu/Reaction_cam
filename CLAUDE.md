@@ -238,3 +238,8 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 還沒著裝時鋼鐵人卡片會顯示「看到雙手了／看不到雙手／拍到一下」。
 - 0.18.1 的「身體模型每次都跑」當時沒生效：detector-client 用 `!!wantPose` 把 'fast' 變成 true，這版修正。
 - 雲端模擬拍手要固定 performance.now（機器太慢，真實時間間隔會超過 1 秒）。
+
+## 0.18.3：鋼鐵人獨佔、面罩掀更高、類別總開關
+- 鋼鐵人著裝中 `engine.armorDressed`（armor.js 的 toggle／stop 設定）：engine.onFrame 跟雷神一樣 return，不觸發別的反應（卸裝靠拍手，armor.js 自己處理）。
+- 面罩掀開角度改成常數 `VISOR_OPEN=1.45`（約 83°，原 0.8375＝48° 會擋住眼睛）、`VISOR_LIFT`、`VISOR_BACK`（armor.js 最上面）。逐格看：臨時腳本照 test/armor_offline.py 做，開 `A.visor.onclick()` 後截圖。
+- 試鏡頁每個大類別有總開關（`#catsw`）：關閉＝把這類每個反應的 enabled 存進 `settings.catStash[類別]` 再全部關掉；打開＝照存的還原（單獨關掉的維持關掉）。關閉期間勾勾不能點（會提示）。**狀態靠 catStash 是否存在判斷，不要另外存旗標。**

@@ -83,7 +83,35 @@ function renderCats() {
   $('cat-sub').textContent = c.sub; $('cat-name').textContent = c.name;
   $('dots').replaceChildren(...CATS.map((_, i) => h('i', { class: i === catIdx ? 'on' : '' })));
   renderGrid();
+  updateCatSwitch();
 }
+
+// ---------- 類別總開關（0.18.3）----------
+// 關閉＝把這類每個反應的勾選存進 settings.catStash[類別]、全部關掉；打開＝照存的還原。
+const catIds = (c) => (c.id === 'custom' ? (S.custom || []).map((x) => x.id) : c.ids);
+const catIsOff = (c) => !!S.catStash?.[c.id];
+function updateCatSwitch() {
+  const c = CATS[catIdx], off = catIsOff(c), b = $('catsw');
+  b.setAttribute('aria-checked', String(!off));
+  b.lastElementChild.textContent = off ? `${c.sub}${c.name}：已關閉（點一下還原）` : `${c.sub}${c.name}：開啟中`;
+  $('grid').classList.toggle('cat-off', off);
+}
+$('catsw').onclick = async () => {
+  const c = CATS[catIdx], ids = catIds(c);
+  await save((s) => {
+    s.catStash = { ...(s.catStash || {}) };
+    const st = s.catStash[c.id];
+    if (st) {
+      for (const id of ids) if (id in st) s.reactions[id] = { ...s.reactions[id], enabled: st[id] };
+      delete s.catStash[c.id];
+    } else {
+      const saved = {};
+      for (const id of ids) { saved[id] = s.reactions[id]?.enabled !== false; s.reactions[id] = { ...s.reactions[id], enabled: false }; }
+      s.catStash[c.id] = saved;
+    }
+  });
+  renderGrid(); updateCatSwitch();
+};
 
 function thumb(id, r) {
   const img = imgOf(id);
@@ -93,7 +121,7 @@ function thumb(id, r) {
 function check(id) {
   const on = C(id).enabled !== false;
   const b = h('button', { class: 'chk' + (on ? '' : ' off'), title: on ? '已開啟（點一下關掉）' : '已關閉（點一下開啟）', 'aria-label': '開關' }, '✓');
-  b.onclick = (e) => { e.stopPropagation(); const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }); };
+  b.onclick = (e) => { e.stopPropagation(); if (catIsOff(CATS[catIdx])) { flashSaved('這一類目前整個關閉，請先打開類別開關'); return; } const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }); };
   return b;
 }
 

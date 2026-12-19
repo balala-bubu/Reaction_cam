@@ -9,6 +9,8 @@ import { bodyFit, LOOK } from './body-fit.js';
 import { makeHand } from './armor-hands.js';
 import { palmBlast, drawBlast } from './palm-blast.js';
 import { builtinSounds } from '../effects/sounds.js';
+// 面罩掀開角度（弧度，約 83°）與掀開後的位移：0.18.3 由 0.8375（48°）加大，面罩要掀到額頭上方
+const VISOR_OPEN=1.45, VISOR_LIFT=.1, VISOR_BACK=.03;
 
 const vec = (x,y,z=0) => new T.Vector3(x,y,z);
 const angle = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
@@ -119,7 +121,7 @@ export function mountArmor(video, engine, config) {
   }
   function toggle() {
     resetControls();
-    endFlight(); launch.disabled=true; dressed = !dressed;
+    endFlight(); launch.disabled=true; dressed = !dressed; engine.armorDressed = dressed; // 著裝中：引擎不觸發別的反應（比照雷神 blocksOthers）
     start.textContent=dressed?'卸裝':'測試觸發';
   }
 
@@ -174,7 +176,7 @@ export function mountArmor(video, engine, config) {
   }
   function stop() {
     resetControls();
-    enabled=engine.armorPreview=false;
+    enabled=engine.armorPreview=engine.armorDressed=false;
     composite?.canvas.remove();
     composite=background=person=null;
     cancelAnimationFrame(raf);
@@ -453,9 +455,9 @@ export function mountArmor(video, engine, config) {
     }
     {
       const {mesh,base}=nodes.Visor,u=ease(opening),pivot=vec(0,1.718153,.103771);
-      mesh.rotation.x=-.8375*u;
+      mesh.rotation.x=-VISOR_OPEN*u;
       mesh.position.copy(base).sub(pivot).applyQuaternion(mesh.quaternion).add(pivot);
-      mesh.position.y+=.0894146*u; mesh.position.z+=.01512878*u+.022*Math.sin(u*Math.PI);
+      mesh.position.y+=VISOR_LIFT*u; mesh.position.z+=VISOR_BACK*u+.022*Math.sin(u*Math.PI);
       nodes.Helmet.hole.visible=u>.12;
     }
     if(elapsed!==null){

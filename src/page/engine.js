@@ -208,6 +208,8 @@ export class Engine {
       else this._updateCharge(a, now);
     }
     if (blocker) return;
+    // 鋼鐵人著裝中：跟雷神一樣獨佔，不觸發別的反應（拍手卸裝由 armor.js 自己處理）
+    if (this.armorDressed) return;
     // 可疊加的持續型效果（0.9.6：蜘蛛絲、開槍、龜派氣功）：畫面上只有這幾種時，別的可疊加反應可以同時開始
     const stackOnly = this.active.length > 0 && this.active.every((a) => a.st.stackable);
     if (stackOnly) {

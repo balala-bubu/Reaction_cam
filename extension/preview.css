@@ -68,6 +68,11 @@ button.danger{background:transparent;border:1px solid #F09595;color:#A32D2D;bord
 .cat-title{text-align:center;min-width:150px;color:var(--deep);transition:color .45s}
 .cat-title small{display:block;font-size:12px;opacity:.75}
 .cat-title span{font-size:26px;font-weight:700}
+.catsw{display:flex;align-items:center;gap:10px;margin:0 auto 14px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--deep);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.catsw i{position:relative;width:38px;height:22px;border-radius:11px;background:var(--main);transition:background .2s;flex:none}
+.catsw i::after{content:'';position:absolute;top:3px;left:19px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.catsw[aria-checked=false] i{background:#D3D1C7}.catsw[aria-checked=false] i::after{left:3px}
+.grid.cat-off .card{opacity:.5}
 .dots{display:flex;justify-content:center;gap:6px;margin:4px 0 16px}
 .dots i{width:6px;height:6px;border-radius:3px;background:var(--tint);transition:width .3s,background .3s}
 .dots i.on{width:18px;background:var(--main)}
