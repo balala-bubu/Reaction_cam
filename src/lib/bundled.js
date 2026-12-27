@@ -14,16 +14,33 @@ const toDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader
 // 0.16.1 網站版（GitHub Pages）：以前每次載入會把每個反應的每種副檔名都試一次（上千個請求，大多 404），
 // 被 GitHub Pages 擋成「Rate limit exceeded」→ 建置時產生 素材/清單.json，網站版只抓清單上有的檔案。
 // 擴充版讀的是本機檔案，不受限制，照舊逐一試（使用者可以直接把檔案丟進資料夾）。
+// 0.20.1 擴充自己的頁面可以直接列出資料夾裡有什麼，不用上千次試讀；Meet 裡沒有這個 API → null＝照舊逐一試。
+function packageList() {
+  const api = globalThis.chrome?.runtime?.getPackageDirectoryEntry;
+  if (!api) return Promise.resolve(null);
+  return new Promise((res) => {
+    const names = new Set(), fail = () => res(null);
+    setTimeout(fail, 1500);
+    try {
+      chrome.runtime.getPackageDirectoryEntry((root) => root.getDirectory('素材', {}, (dir) => {
+        const rd = dir.createReader();
+        const next = () => rd.readEntries((es) => { if (!es.length) return res(names); for (const e of es) names.add(key(e.name)); next(); }, fail);
+        next();
+      }, fail));
+    } catch { fail(); }
+  });
+}
+const key = (n) => n.normalize('NFC').toLowerCase(); // Mac 檔名可能是拆開的 Unicode
 let listP = null;
 function fileList() {
-  if (typeof __WEB__ === 'undefined' || !__WEB__) return Promise.resolve(null);
-  listP ||= fetch(chrome.runtime.getURL('素材/清單.json')).then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a)).catch(() => new Set());
+  if (typeof __WEB__ === 'undefined' || !__WEB__) return (listP ||= packageList());
+  listP ||= fetch(chrome.runtime.getURL('素材/清單.json')).then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a.map(key))).catch(() => new Set());
   return listP;
 }
 
 function tryFile(file) {
   if (!cache.has(file)) {
-    cache.set(file, fileList().then((list) => (list && !list.has(file) ? null : fetchFile(file))));
+    cache.set(file, fileList().then((list) => (list && !list.has(key(file)) ? null : fetchFile(file))));
   }
   return cache.get(file);
 }

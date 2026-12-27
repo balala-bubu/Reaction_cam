@@ -1,8 +1,12 @@
 // 跑在擴充自己的 iframe 裡（不受 Meet 網頁 CSP 限制）。
 // 收到 ImageBitmap → MediaPipe FaceLandmarker → 回傳關鍵點 + 表情係數。
+// 0.20.1：試鏡頁／網站版改在背景執行緒（Web Worker）跑同一份檔案；Meet 照舊用 iframe。Worker 裡沒有 chrome.*、document。
 // 以後要加手部 / 身體偵測，在這裡多開一個 landmarker，並把結果放進同一個回傳物件。
 import { FaceLandmarker, HandLandmarker, ImageSegmenter, PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { msg } from '../lib/ext-id.js';
+
+const inWorker = typeof document === 'undefined';
+const asset = (p) => new URL(p, self.location.href).href; // detector.js／detector.html 都在擴充根目錄
 
 let face = null;
 let hands = null;
@@ -23,17 +27,17 @@ let report = () => {};
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + '載入逾時')), ms))]);
 
 async function init() {
-  fileset = await withTimeout(FilesetResolver.forVisionTasks(chrome.runtime.getURL('wasm')), 30000, '引擎');
+  fileset = await withTimeout(FilesetResolver.forVisionTasks(asset('wasm')), 30000, '引擎');
   const make = (delegate) =>
     FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: chrome.runtime.getURL('models/face_landmarker.task'), delegate },
+      baseOptions: { modelAssetPath: asset('models/face_landmarker.task'), delegate },
       runningMode: 'VIDEO',
       numFaces: 1,
       outputFaceBlendshapes: true,
     });
   const makeHands = (delegate) =>
     HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: chrome.runtime.getURL('models/hand_landmarker.task'), delegate },
+      baseOptions: { modelAssetPath: asset('models/hand_landmarker.task'), delegate },
       runningMode: 'VIDEO',
       numHands: 2,
       minHandDetectionConfidence: 0.3,
@@ -64,7 +68,7 @@ async function init() {
 function loadSeg() {
   if (segLoading || !fileset) return;
   const make = (delegate) => ImageSegmenter.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: chrome.runtime.getURL('models/selfie_segmenter.tflite'), delegate },
+    baseOptions: { modelAssetPath: asset('models/selfie_segmenter.tflite'), delegate },
     runningMode: 'VIDEO',
     outputConfidenceMasks: true,
     outputCategoryMask: false,
@@ -80,7 +84,7 @@ function loadSeg() {
 function loadPose() {
   if (poseLoading || !fileset) return;
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: chrome.runtime.getURL('models/pose_landmarker_lite.task'), delegate },
+    baseOptions: { modelAssetPath: asset('models/pose_landmarker_lite.task'), delegate },
     runningMode: 'VIDEO',
     numPoses: 1,
     minPoseDetectionConfidence: 0.3,
@@ -192,7 +196,7 @@ function onFrame(msg) {
 }
 
 let announce = null;
-window.addEventListener('message', (ev) => {
+self.addEventListener('message', (ev) => {
   if (ev.data?.type === msg('rc-connect') && ev.ports?.[0] && !port) {
     port = ev.ports[0];
     clearInterval(announce);
@@ -207,5 +211,6 @@ window.addEventListener('message', (ev) => {
 const readyPromise = init();
 readyPromise.catch((e) => console.error('[reaction-cam] 偵測器載入失敗', e));
 // 一直報到主頁面接上為止
-announce = setInterval(() => parent.postMessage({ type: msg('rc-detector-hello') }, '*'), 500);
-parent.postMessage({ type: msg('rc-detector-hello') }, '*');
+const hello = () => (inWorker ? self.postMessage({ type: msg('rc-detector-hello') }) : parent.postMessage({ type: msg('rc-detector-hello') }, '*'));
+announce = setInterval(hello, 500);
+hello();

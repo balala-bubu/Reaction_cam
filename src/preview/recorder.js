@@ -17,6 +17,7 @@ export function mountRecorder({ video, button, menu, list, mixer, getCam }) {
   let cur = null;      // 錄影中的那一段 { mode, rec, t0, clean }
   let starting = false;
   let note = '';
+  let ready = null;    // 選單打開時先準備好的鏡頭畫面 { src, warm }
 
   // ---------- 錄什麼 ----------
   // 鏡頭：把試鏡頁看到的疊成一張（影像＋骨架＋鋼鐵人裝甲，含鏡像和亮度）
@@ -28,14 +29,18 @@ export function mountRecorder({ video, button, menu, list, mixer, getCam }) {
       if (!video.videoWidth) return;
       g.save();
       if (video.classList.contains('mirror')) { g.translate(c.width, 0); g.scale(-1, 1); }
-      g.filter = video.style.filter || 'none';
       g.drawImage(video, 0, 0, c.width, c.height);
-      g.filter = 'none';
+      // 亮度：不用 ctx.filter（每格都很慢、舊 Safari 也沒有）。變亮＝再疊一次加光，變暗＝蓋一層黑
+      const b = Number(/brightness\(([\d.]+)\)/.exec(video.style.filter)?.[1] ?? 1);
+      if (b > 1) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(1, b - 1); g.drawImage(video, 0, 0, c.width, c.height); }
+      else if (b < 1) { g.globalAlpha = 1 - b; g.fillRect(0, 0, c.width, c.height); }
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
       for (const l of video.parentElement.querySelectorAll('canvas.skeleton')) if (!l.hidden && l.width) g.drawImage(l, 0, 0, c.width, c.height);
       g.restore();
     };
-    let raf = 0;
-    const tick = () => { draw(); raf = requestAnimationFrame(tick); };
+    let raf = 0, last = -1e9;
+    // 輸出 30 格／秒就好，不用跟著 60／120Hz 螢幕一直畫
+    const tick = (now = performance.now()) => { if (now - last >= 30) { last = now; draw(); } raf = requestAnimationFrame(tick); };
     tick();
     const bg = setInterval(() => { if (document.hidden) draw(); }, 33); // 切到別的分頁時 rAF 會停
     const stream = c.captureStream(30);
@@ -71,13 +76,33 @@ export function mountRecorder({ video, button, menu, list, mixer, getCam }) {
     return { video: s.getVideoTracks()[0], audio, clean: () => undo.forEach((f) => f()) };
   }
 
+  // 第一次錄影要啟動編碼器，會頓一下 → 選單一打開就先暖機，按下去時才不會卡（0.20.1）
+  function prepare() {
+    if (ready || !window.MediaRecorder) return;
+    try {
+      const src = stageSource();
+      ready = { src, warm: null };
+      const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+      ready.warm = new MediaRecorder(new MediaStream([src.video]), { mimeType: type, videoBitsPerSecond: 8e6 });
+      ready.warm.start();
+    } catch (e) { console.warn('錄影暖機失敗', e); dropReady(); }
+  }
+  function takeReady() {
+    const r = ready; ready = null;
+    try { if (r?.warm?.state === 'recording') r.warm.stop(); } catch { /* 已經停了 */ }
+    return r?.src || null;
+  }
+  const dropReady = () => takeReady()?.clean();
+  const closeMenu = () => { menu.hidden = true; dropReady(); };
+
   // ---------- 開始／停止 ----------
   async function start(mode) {
     if (cur || starting) return;
     starting = true; note = ''; menu.hidden = true;
+    if (mode === 'screen') dropReady();
     let src = null;
     try {
-      src = mode === 'screen' ? await screenSource() : stageSource();
+      src = mode === 'screen' ? await screenSource() : takeReady() || stageSource();
       const type = (mode === 'screen' ? SCREEN_TYPES : TYPES).find((t) => MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(new MediaStream([src.video, src.audio].filter(Boolean)), { mimeType: type, videoBitsPerSecond: 8e6 });
       const parts = [], me = { mode, rec, t0: performance.now(), clean: src.clean };
@@ -147,17 +172,18 @@ export function mountRecorder({ video, button, menu, list, mixer, getCam }) {
   button.onclick = (ev) => {
     ev.stopPropagation();
     if (cur) return stop();
-    if (!menu.hidden) { menu.hidden = true; return; }
+    if (!menu.hidden) return closeMenu();
     const cam = !!video.videoWidth && !!getCam();
     menu.replaceChildren(
       h('button', { type: 'button', disabled: !cam, onclick: () => start('stage') }, h('b', {}, '鏡頭畫面'), h('small', {}, cam ? '你和特效、音效，不含按鈕' : '要先開鏡頭')),
       h('button', { type: 'button', disabled: !canScreen, onclick: () => start('screen') }, h('b', {}, '整個螢幕或視窗'), h('small', {}, canScreen ? '接著選要錄哪個畫面' : '這個瀏覽器不支援，請用電腦版')));
     menu.hidden = false;
+    if (cam) setTimeout(() => { if (!menu.hidden) prepare(); }, 60); // 先讓選單畫出來
   };
-  document.addEventListener('click', (ev) => { if (!menu.contains(ev.target)) menu.hidden = true; });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') menu.hidden = true; });
+  document.addEventListener('click', (ev) => { if (!menu.contains(ev.target)) closeMenu(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeMenu(); });
   if (!window.MediaRecorder) { button.disabled = true; button.title = '這個瀏覽器不支援錄影'; }
   sync();
   // 關鏡頭時，正在錄鏡頭畫面就先收尾
-  return { camClosing() { if (cur?.mode === 'stage') stop(); } };
+  return { camClosing() { closeMenu(); if (cur?.mode === 'stage') stop(); } };
 }

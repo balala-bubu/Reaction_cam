@@ -255,3 +255,10 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 ## 0.20.0：試鏡頁錄影
 - `src/preview/recorder.js`（控制列 `#recbtn`）：鏡頭畫面＝video＋所有 `canvas.skeleton` 疊到一張 canvas 再 captureStream（所以 armor 的 WebGLRenderer 要 `preserveDrawingBuffer: true`，不然裝甲可能錄成空的；新的疊加層請沿用 `skeleton` class）；整個螢幕＝getDisplayMedia，有螢幕聲音時配原始麥克風，避免音效錄成兩份。
 - 影片只放記憶體（Blob），**不要存進 storage／IndexedDB**：使用者要求沒存就下次不見。優先錄 MP4，不支援才 WebM。
+
+## 0.20.1：試鏡頁不再卡頓
+- 使用者：進試鏡頁卡、按錄影會頓。原因：試鏡頁和偵測器 iframe 同來源＝同一條主執行緒，模型載入（量到卡 2 秒）和每次辨識都擋住整頁。改成 bridge 在自己的頁面（擴充頁、網站版）用 **Web Worker** 跑同一份 `detector.js`，開不起來才退回 iframe；Meet 照舊用 iframe（不同來源＝另一個行程）。**detector.js 裡不能用 `chrome.*`、`document`、`window`**。
+- 素材：擴充頁用 `chrome.runtime.getPackageDirectoryEntry` 列資料夾，不再上千次試讀（Meet 裡沒這個 API，照舊）。
+- 錄影：選單打開就先暖編碼器（`prepare()`）、最多畫 30 格／秒、亮度不用 ctx.filter。
+- 量卡頓：看 rAF 間隔和 longtask，不要用雲端機器的絕對秒數判斷實機。
+- Worker 模式下重送的等待時間要長（15 秒）：原本 1 秒會在第一次辨識（著色器編譯）時越積越多、結果全被當過期丟掉，辨識停擺。

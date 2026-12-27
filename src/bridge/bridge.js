@@ -40,9 +40,31 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   return true;
 });
 
-insertDetector();
+// 試鏡頁和網站版：iframe 跟頁面同一個來源，Chrome 會放在同一條執行緒，模型載入和每次辨識都會卡住整頁（0.20.1）
+// → 改用 Web Worker。Meet 是不同來源，iframe 本來就在另一個行程，不用改（而且 Meet 的 CSP 也不給開）。
+let worker = null;
+function startWorker() {
+  if (worker) return;
+  const fallback = () => { worker?.terminate(); worker = null; ownPage = false; insertDetector(); };
+  try {
+    worker = new Worker(chrome.runtime.getURL('detector.js'));
+    let linked = false;
+    worker.onerror = (e) => { if (!linked) { console.warn('[reaction-cam] 背景執行緒開不了，改用 iframe', e.message); fallback(); } };
+    worker.onmessage = (ev) => {
+      if (linked || ev.data?.type !== msg('rc-detector-hello')) return;
+      linked = true;
+      const ch = new MessageChannel();
+      worker.postMessage({ type: msg('rc-connect') }, [ch.port2]);
+      window.postMessage({ type: msg('rc-detector-port') }, location.origin, [ch.port1]);
+    };
+    window.addEventListener('message', (ev) => { if (ev.source === window && ev.data?.type === msg('rc-detector-fallback')) fallback(); });
+  } catch { fallback(); }
+}
+let ownPage = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && location.href.startsWith(chrome.runtime.getURL(''));
+
+if (ownPage) startWorker(); else insertDetector();
 // body 出現後再確認一次（document_start 時可能只有 <html>）
-document.addEventListener('DOMContentLoaded', insertDetector);
+document.addEventListener('DOMContentLoaded', () => { if (!ownPage) insertDetector(); });
 
 sendSettings();
 chrome.storage.onChanged.addListener((changes, area) => {

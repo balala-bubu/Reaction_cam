@@ -21,6 +21,14 @@ export class DetectorClient {
     this.onResult = onResult;
     this.minInterval = 30; // 最多每秒約 30 次（電腦忙時會自動跳過）
     window.addEventListener('message', (ev) => {
+      // 0.20.1 試鏡頁／網站版：偵測器在背景執行緒，bridge 直接把連線交過來
+      if (ev.data?.type === msg('rc-detector-port') && ev.source === window && ev.ports?.[0] && !this.port) {
+        this.inWorker = true;
+        this.port = ev.ports[0];
+        this.status = 'loading';
+        this.port.onmessage = (e) => this._onMessage(e.data);
+        return;
+      }
       if (ev.data?.type !== msg('rc-detector-hello') || this.port) return;
       // 只要是擴充頁面送來、而且訊息名稱帶著這一版的建置標記就接受。
       // 不比對實際的擴充 ID：使用者用「覆蓋資料夾＋重新載入」更新時，Chrome 可能沿用舊 ID。
@@ -38,7 +46,11 @@ export class DetectorClient {
     if (m.type === 'stage') { this.stage = m.stage; this.handModel = m.handModel; return; }
     if (m.type === 'ready') this.status = 'ready';
     else if (m.type === 'loading') this.status = 'loading';
-    else if (m.type === 'error') { this.status = 'error'; this.error = m.error; }
+    else if (m.type === 'error' && this.inWorker) {
+      // 這個瀏覽器不能在背景執行緒跑 → 換回 iframe
+      this.inWorker = false; this.port = null; this.status = 'waiting';
+      window.postMessage({ type: msg('rc-detector-fallback') }, location.origin);
+    } else if (m.type === 'error') { this.status = 'error'; this.error = m.error; }
     else if (m.type === 'result') {
       if (m.id !== this.sentAt || !this.inflight) return;
       this.inflight = false;
@@ -66,7 +78,8 @@ export class DetectorClient {
   // wantSeg：'fast' 每次都要人像遮罩（消失特效進行中）、'slow' 每 3 次一次（平常學背景）、false 不要
   maybeSend(frame, w, h, wantHands = false, wantSeg = false, wantPose = false, settings, recording = false) {
     const now = performance.now();
-    if (this.inflight && now - this.sentAt > 1000) this.inflight = false; // 保險：結果丟了就重來
+    // 保險：結果丟了就重來。背景執行緒模式要等久一點：第一次辨識常超過 1 秒，太早重送會越積越多、結果全被當過期丟掉
+    if (this.inflight && now - this.sentAt > (this.inWorker ? 15000 : 1000)) this.inflight = false;
     if (this.status !== 'ready' || this.inflight || now - this.sentAt < this.minInterval) return;
     this.inflight = true;
     this.sentAt = now;
