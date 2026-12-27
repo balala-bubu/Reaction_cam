@@ -149,7 +149,7 @@ export function mountArmor(video, engine, config) {
   video.addEventListener('loadedmetadata', prefetch);
   async function load() {
     const gltf = await fetchModel();
-    const gl = new T.WebGLRenderer({alpha:true,antialias:true});
+    const gl = new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
     scene = new T.Scene();
     liners=new T.InstancedMesh(new T.SphereGeometry(1,16,12),
       new T.MeshStandardMaterial({color:0x412529,metalness:.65,roughness:.46}),12);

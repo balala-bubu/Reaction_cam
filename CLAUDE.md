@@ -251,3 +251,7 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - `src/preview/suit-poses.js`：起飛＝兩手臂打直往下、手腕微張（drop ≥1.25 肩寬、手肘夾角接近 180°）停 700ms；胸口砲＝兩手往兩側張開（手腕在肩膀外 ≥0.55 肩寬、不往下垂）停 300ms，一直張著連發（共用 palmBlast 狀態機與 drawBlast，位置＝胸甲反應爐模型座標 0,1.446,.15）。`holdGesture` 要放開才算下一次。
 - 起飛後停在 `HOLD`（1150ms，裝甲在畫面外），再做一次起飛手勢或按「飛回來」才降落（`advanceFlight`）。
 - 這些手勢要看得到手肘和手腕，特寫坐著時做不出來。預覽 `python3 test/armor_offline.py <夾> close`；測試 `test/suit-poses.test.mjs`。
+
+## 0.20.0：試鏡頁錄影
+- `src/preview/recorder.js`（控制列 `#recbtn`）：鏡頭畫面＝video＋所有 `canvas.skeleton` 疊到一張 canvas 再 captureStream（所以 armor 的 WebGLRenderer 要 `preserveDrawingBuffer: true`，不然裝甲可能錄成空的；新的疊加層請沿用 `skeleton` class）；整個螢幕＝getDisplayMedia，有螢幕聲音時配原始麥克風，避免音效錄成兩份。
+- 影片只放記憶體（Blob），**不要存進 storage／IndexedDB**：使用者要求沒存就下次不見。優先錄 MP4，不支援才 WebM。

@@ -6,6 +6,7 @@ import { motionLab } from './motion-lab.js';
 import '../bridge/bridge.js';
 import '../page/main.js';
 import { mountSkeleton } from './skeleton.js';
+import { mountRecorder } from './recorder.js';
 import reactions from '../reactions/index.js';
 import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
 import { withBundled } from '../lib/bundled.js';
@@ -601,6 +602,7 @@ async function openCam() {
 // 關鏡頭：真的停掉攝影機和麥克風（燈會熄），再開就重新要一次
 function closeCam() {
   if (!camStream) return;
+  recorder.camClosing();
   for (const t of camStream.getTracks()) { try { t.stop(); } catch {} }
   camStream = null;
   $('v').srcObject = null;
@@ -645,6 +647,7 @@ syncControls();
 
 const showLab = motionLab(engine(), $('v'), () => S);
 mountSkeleton($('v'), engine(), () => S?.previewSkeleton);
+const recorder = mountRecorder({ video: $('v'), button: $('recbtn'), menu: $('recmenu'), list: $('clips'), mixer: app().mixer, getCam: () => camStream });
 const armor=mountArmor($('v'),engine(),()=>C('armor'));
 
 // ---------- 開始 ----------
