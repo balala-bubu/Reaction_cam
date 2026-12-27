@@ -8,6 +8,8 @@ import { suitPoses, holdGesture } from './suit-poses.js';
 import { doubleClap, clapDistance } from './clap.js';
 import { bodyFit, LOOK } from './body-fit.js';
 import { makeHand } from './armor-hands.js';
+import { jointTrack } from './joint-track.js';
+import { EXIT_MS, planExit, exitMatrix, drawExitJet } from './armor-exit.js';
 import { palmBlast, drawBlast } from './palm-blast.js';
 import { builtinSounds } from '../effects/sounds.js';
 // 面罩掀開角度（弧度，約 83°）與掀開後的位移：0.18.3 由 0.8375（48°）加大，面罩要掀到額頭上方
@@ -65,6 +67,8 @@ export function mountArmor(video, engine, config) {
   let blast=palmBlast(), shots=[], chargeSound={};
   const sounds={}, held=[], body=bodyFit(), apart=clapDistance();
   let frame, seen, raf, previous, progress=0, opening=0, clap, smooth=[];
+  const track=jointTrack();
+  let leaving=null, posed=[]; // leaving：正在飛走的裝甲；posed：這一格畫的手（起飛走要用）
   let fx, elapsed=null, ready=false;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   launch.disabled=true;
@@ -128,10 +132,58 @@ export function mountArmor(video, engine, config) {
     blast=palmBlast(); shots=[]; chestGun=palmBlast(); chestShots=[]; chestHeld=-Infinity; chestArmed=false; takeoff=holdGesture(700);
     for(const side of Object.keys(chargeSound))hush(side);
   }
-  function toggle() {
+  function dress() {
     resetControls();
-    endFlight(); launch.disabled=true; dressed = !dressed; engine.armorDressed = dressed; // 著裝中：引擎不觸發別的反應（比照雷神 blocksOthers）
-    start.textContent=dressed?'卸裝':'測試觸發';
+    endFlight(); launch.disabled=true; progress=0; track.reset(); smooth=[];
+    dressed=engine.armorDressed=true; // 著裝中：引擎不觸發別的反應（比照雷神 blocksOthers）
+    start.textContent='卸裝';
+  }
+  // 卸裝、取消勾選、整類關閉都走這裡：從現在的位置自己飛出畫面，飛完才真的停。
+  // 只看時間不靠偵測，所以人離開鏡頭或辨識停住也不會卡在畫面上。
+  function undress() {
+    if(leaving)return;
+    const w=video.videoWidth,h=video.videoHeight;
+    if(!enabled||!dressed||!renderer||renderer.domElement.hidden||!w||!h||!video.srcObject)return stop();
+    resetControls(); endFlight();
+    dressed=engine.armorDressed=false;
+    launch.disabled=start.disabled=true;
+    const parts=[];
+    for(const [name,{group,mesh,base}] of Object.entries(nodes)){
+      if(!group.visible)continue;
+      if(group.matrixAutoUpdate)group.updateMatrix();
+      const index=name==='LHand'?0:name==='RHand'?1:-1, hand=!mesh.visible&&posed[index];
+      const matrix=group.matrix.clone(), size=Math.max(24,matrix.getMaxScaleOnAxis()*.45);
+      const center=hand?hand[9].clone():base.clone().applyMatrix4(matrix);
+      // 噴射只從手、前臂、小腿、腳和腰部後緣出來（每塊都噴會糊成一片）
+      const jet=/Hand|Foot/.test(name)?.18:/Forearm|Shin/.test(name)?.32:name==='Pelvis'?.3:0;
+      parts.push({group,matrix,center,size,hand,index,jet});
+    }
+    liners.visible=false;
+    leaving={at:performance.now(),parts:planExit(parts,w,h)};
+    status.textContent='裝甲離開中…';
+  }
+  const toggle=()=>dressed?undress():dress();
+  function drawLeaving(now){
+    const age=now-leaving.at,w=fx.canvas.width,h=fx.canvas.height;
+    if(age>=EXIT_MS||!leaving.parts.length)return stop();
+    fx.canvas.hidden=renderer.domElement.hidden=false;
+    fx.clearRect(0,0,w,h);
+    for(const hand of hands3d)hand.hide();
+    for(const p of leaving.parts){
+      const move=exitMatrix(p,age);
+      if(p.hand)hands3d[p.index].draw(p.hand.map(v=>v.clone().applyMatrix4(move)));
+      else {
+        p.group.matrixAutoUpdate=false;
+        p.group.matrix.copy(p.matrix).premultiply(move);
+      }
+      drawExitJet(fx,p,age,h,now);
+    }
+    paint();
+  }
+  function paint(){
+    renderer.render(scene,camera);
+    // 抓到的手另外畫一次、清掉深度：手舉到胸前或伸向鏡頭時不會被手臂或胸甲蓋住
+    renderer.autoClear=false; renderer.clearDepth(); renderer.render(overlay,camera); renderer.autoClear=true;
   }
 
   visor.onclick = () => {
@@ -186,7 +238,9 @@ export function mountArmor(video, engine, config) {
   }
   function stop() {
     resetControls();
-    enabled=engine.armorPreview=engine.armorDressed=false;
+    enabled=dressed=engine.armorPreview=engine.armorDressed=false;
+    if(leaving){leaving=null;start.disabled=false;}
+    track.reset(); posed=[];
     composite?.canvas.remove();
     composite=background=person=null;
     cancelAnimationFrame(raf);
@@ -195,7 +249,7 @@ export function mountArmor(video, engine, config) {
     endFlight(); ready=false; launch.disabled=true;
     if(fx)fx.canvas.hidden=true;
     body.reset(); frame=null; smooth=[]; progress=opening=0;
-    generation++; clap=doubleClap(); start.textContent='測試觸發'; status.textContent='';
+    generation++; start.textContent='測試觸發'; status.textContent='';
   }
   clap=doubleClap();
   video.addEventListener('emptied',stop);
@@ -214,14 +268,20 @@ export function mountArmor(video, engine, config) {
       for(const el of [visor,launch]) el.hidden=false;
 
       opened=false; visor.textContent='開啟面罩';
-      dressed=false; toggle(); previous=performance.now();
+      dress(); previous=performance.now();
       raf=requestAnimationFrame(draw);
     } catch(e) {
       stop(); status.textContent='無法載入裝甲，請確認 WebGL 與模型檔'; console.warn(e);
     } finally {start.disabled=false;}
   };
+  // 拍手＝看到兩手合起來＋同時聽到「啪」
+  function heard(f,w,h,now){
+    const d=apart(f,w,h,now), sounds=engine.mixer.canHear?.(now)?engine.mixer.clicks.times:null;
+    if(d<1.4)engine.armorAlertUntil=now+1200; // 兩手靠近時手部模型每次都跑，才看得到合掌那一下
+    return {d,sounds,hit:clap(d,now,sounds)};
+  }
   engine.listeners.add(f=>{
-    if(!enabled && !engine.armorListening) return;
+    if(leaving || !enabled && !engine.armorListening) return;
     const now=performance.now();
     if(enabled){frame=f; seen=now;}
     const w=video.videoWidth,h=video.videoHeight;
@@ -237,14 +297,14 @@ export function mountArmor(video, engine, config) {
     if(elapsed!==null || !video.srcObject || !engine.enabled)return;
     if(!enabled){
       if(start.disabled)return;
-      const d=apart(f,w,h,now);
-      if(clap(d,now)){start.click();return;}
+      const {d,sounds,hit}=heard(f,w,h,now);
+      if(hit){start.click();return;}
       // 還沒著裝時告訴使用者現在看到什麼，才知道為什麼沒反應
-      const hint=clap.count?'拍到一下，再拍一下！':Number.isFinite(d)?'看到雙手了 · 拍手兩下著裝':'看不到雙手，請讓臉和雙手入鏡，或按「測試觸發」';
-      if(now-hinted>(clap.count?0:500)){hinted=now;if(status.textContent!==hint)status.textContent=hint;}
+      const hint=clap.count?'拍到一下，再拍一下！':clap.silent?'看到合掌了，但沒聽到「啪」，拍大聲一點':Number.isFinite(d)?sounds?'看到雙手了 · 拍手兩下著裝（要拍出聲音）':'看到雙手了 · 拍手兩下著裝（目前聽不到麥克風，只看動作）':'看不到雙手，請讓臉和雙手入鏡，或按「測試觸發」';
+      if(now-hinted>(clap.count?0:clap.silent?200:900)){hinted=now;if(status.textContent!==hint)status.textContent=hint;}
       return;
     }
-    if(clap(apart(f,w,h,now),now)) toggle();
+    if(heard(f,w,h,now).hit) return toggle();
     if(dressed && progress===1 && w && h){
       interaction=controls(f,w,h,now);
       if(interaction.tap)visor.click();
@@ -261,16 +321,18 @@ export function mountArmor(video, engine, config) {
   function draw(now) {
     if(!enabled || !video.srcObject) return stop();
     raf=requestAnimationFrame(draw);
+    if(leaving)return drawLeaving(now);
+    if(!engine.enabled)return undress();
     const dt=clamp(now-previous,0,100); previous=now;
     const w=video.videoWidth,h=video.videoHeight,canvas=renderer.domElement;
-    if(!w||!h||!frame||!engine.enabled||(now-seen>550 && elapsed===null)) {
+    if(!w||!h||!frame||(now-seen>1500 && elapsed===null)) {
       endFlight();
       fx.canvas.hidden=canvas.hidden=true; launch.disabled=true; status.textContent='等待鏡頭辨識…';return;
     }
     if(canvas.width!==w||canvas.height!==h){
       endFlight();
       fx.canvas.width=w; fx.canvas.height=h;
-      renderer.setSize(w,h,false); camera.right=w; camera.top=h; camera.updateProjectionMatrix();smooth=[];body.reset();
+      renderer.setSize(w,h,false); camera.right=w; camera.top=h; camera.updateProjectionMatrix();smooth=[];track.reset();body.reset();
     }
     if(!fx.canvas.hidden)fx.clearRect(0,0,w,h);
     fx.canvas.hidden=true;
@@ -283,14 +345,13 @@ export function mountArmor(video, engine, config) {
       group.matrixAutoUpdate=true;
       mesh.visible=true;
     }
+    const unit=body.value?.U||h*.5;
     const point=(i,face=false)=>{
-      const a=face?frame.face?.pts:frame.pose?.pts,k=i*(face?3:4),key=face?100+i:i;
-      if(!a||(!face&&a[k+3]<.45)||!Number.isFinite(a[k]+a[k+1])) {smooth[key]=null;return null;}
-      const v=vec(a[k]*w,(1-a[k+1])*h);
-      if(!smooth[key])smooth[key]=v;
-      // 停著不動時穩（不抖），動得快時跟得緊
-      const move=smooth[key].distanceTo(v)/(body.value?.U||h*.5);
-      return smooth[key].lerp(v,1-Math.exp(-dt/T.MathUtils.lerp(80,18,T.MathUtils.smoothstep(move,.01,.08))));
+      const src=face?frame.face:frame.pose,a=src?.pts,k=i*(face?3:4),key=face?100+i:i;
+      if(a&&(face||a[k+3]>=(track.alive(key,now)?.3:.5)))
+        track.observe(key,a[k]*w,(1-a[k+1])*h,src.sampleAt??frame.sampleAt??seen,unit);
+      const p=track.read(key,now,dt,unit);
+      return p&&vec(p.x,p.y);
     };
     const a=point(234,true),b=point(454,true),nose=point(1,true),eyes=point(168,true);
     let left=point(11),right=point(12);
@@ -300,8 +361,9 @@ export function mountArmor(video, engine, config) {
       left=mid.clone().add(vec(1.47*d,-1.35*d));
       right=mid.clone().add(vec(-1.47*d,-1.35*d));
     }
+    if(left&&right){track.blend('ls',left,tracked,now);track.blend('rs',right,tracked,now);}
     ready=!!(tracked || (a&&b&&a.distanceTo(b)>1));
-    if(ready||!dressed)progress=clamp(progress+(dressed?1:-1)*dt/3100,0,1);
+    if(ready)progress=clamp(progress+dt/3100,0,1);
     const prepared=engine.scene.hasMask(now) && engine.scene.plate;
     const away=elapsed!==null&&elapsed>=HOLD-1&&!recalled;
     launch.disabled=away?false:!prepared||!ready||progress<1||elapsed!==null||!dressed;
@@ -380,12 +442,21 @@ export function mountArmor(video, engine, config) {
       for(const [side,id,prefix,shoulder] of [[1,13,'L',left],[-1,14,'R',right]]){
         place(prefix+'Shoulder',vec(.255*side,1.49),shoulder,scale,rot,.32,side,scale*.07,fit.yaw);
         const fallback=(p,x,y)=>p.clone().add(vec(x*side*scale,y*scale));
-        const elbow=point(id)??fallback(shoulder,.12,-.26);
         const index=id-13, key=600+index;
+        // 看不到的關節用猜的；看到↔猜的切換時滑過去，不要跳
+        const joint=(name,seen,guess)=>track.blend(prefix+name,seen??guess(),!!seen,now);
+        const elbow=joint('elbow',point(id),()=>fallback(shoulder,.12,-.26));
         const raw=hands[index], arm=wrists[index];
         if(raw){
-          if(!smooth[key])smooth[key]=raw;
-          else raw.forEach((p,i)=>smooth[key][i].lerp(p,1-Math.exp(-dt/35)));
+          // 手的位置跟身體一樣往前補延遲；手指形狀（相對手腕）另外平滑
+          track.observe(key,raw[0].x,raw[0].y,frame.hands[0]?.sampleAt??frame.sampleAt??seen,unit);
+          const at=track.read(key,now,dt,unit), old=smooth[key];
+          const root=at?vec(at.x,at.y,raw[0].z):raw[0], k=1-Math.exp(-dt/35);
+          smooth[key]=raw.map((p,i)=>{
+            const rel=p.clone().sub(raw[0]);
+            if(old)rel.lerp(old[i].clone().sub(old[0]),1-k);
+            return rel.add(root);
+          });
           held[index]={at:now,offset:arm&&smooth[key][0].clone().sub(arm)};
         }else if(smooth[key]){
           // 手部模型偶爾漏一兩格：沿用剛才的手勢、跟著身體的手腕走，手才不會一直閃
@@ -397,12 +468,17 @@ export function mountArmor(video, engine, config) {
           }
         }
         const hand=smooth[key];
-        const wrist=hand?vec(hand[0].x,hand[0].y):wrists[index]??fallback(elbow,.07,-.25);
+        const seenWrist=hand?vec(hand[0].x,hand[0].y):wrists[index]?.clone();
+        const wrist=track.blend(prefix+'wrist',seenWrist??fallback(elbow,.07,-.25),hand?'hand':!!seenWrist,now);
         const glove=hand?hand[0].distanceTo(hand[9])/.123:0; // 模型手掌長 .123
         function limb(name,a,b,start,end,delay,z=scale*.14,yaw=0,fat=scale){
           if(!a||!b)return;
-          const len=a.distanceTo(b);
-          if(len<width*.1||len>width*2)return; // 真人大腿約 1.2 個肩寬，太嚴整塊會消失
+          let len=a.distanceTo(b);
+          if(len<width*.12){ // 手臂伸向鏡頭時畫面上幾乎沒有長度：保留最短長度，不要整塊消失
+            const way=len>1?b.clone().sub(a).divideScalar(len):vec(0,-1);
+            b=a.clone().addScaledVector(way,len=width*.12);
+          }
+          if(len>width*2)return; // 真人大腿約 1.2 個肩寬，太嚴整塊會消失
           const size=len/start.distanceTo(end);
           place(prefix+name,start,a,size,angle(a,b)-angle(start,end),delay,side,z,yaw);
           // Stretch along the projected bone only. Keep the proximal pivot fixed.
@@ -425,18 +501,18 @@ export function mountArmor(video, engine, config) {
         // 抓到手：同一隻模型手改用骨架，手指跟著彎；沒抓到就用原本的姿勢
         if(hand && hands3d[index].ok && nodes[prefix+'Hand'].group.visible && progress>=.43){
           nodes[prefix+'Hand'].mesh.visible=false;
-          hands3d[index].draw(hand.map(v=>vec(v.x,v.y,scale*.32-(v.z-hand[0].z))));
+          hands3d[index].draw(posed[index]=hand.map(v=>vec(v.x,v.y,scale*.32-(v.z-hand[0].z))));
           // 掌心的光跟著每格平滑過的手走（偵測一秒只有十幾次）
           const x=(hand[0].x+hand[9].x)/2,y=h-(hand[0].y+hand[9].y)/2;
           for(const p of [...(interaction?.palms||[]),...shots])if(p.side===side)Object.assign(p,{x,y});
         }
-        const hip=hips[index]??onTorso(.115*side,-.56);
-        const knee=point(id+12)??fallback(hip,0,-.37);
-        const ankle=point(id+14)??fallback(knee,0,-.37);
-        const joint=y=>vec(.115*side,y);
-        limb('Thigh',hip,knee,joint(.92),joint(.55),.14,scale*.02,fit.yaw);
-        limb('Shin',knee,ankle,joint(.55),joint(.18),.07,scale*.02,fit.yaw);
-        place(prefix+'Foot',joint(.18),ankle,scale,0,.02,side,0,fit.yaw);
+        const hip=joint('hip',hips[index]?.clone(),()=>onTorso(.115*side,-.56));
+        const knee=joint('knee',point(id+12),()=>fallback(hip,0,-.37));
+        const ankle=joint('ankle',point(id+14),()=>fallback(knee,0,-.37));
+        const rest=y=>vec(.115*side,y);
+        limb('Thigh',hip,knee,rest(.92),rest(.55),.14,scale*.02,fit.yaw);
+        limb('Shin',knee,ankle,rest(.55),rest(.18),.07,scale*.02,fit.yaw);
+        place(prefix+'Foot',rest(.18),ankle,scale,0,.02,side,0,fit.yaw);
         // Recessed joint liners bridge the tracked hips and shoulders to the rigid torso.
         function liner(p,r,z,first,second,delay,local){
           if(elapsed!==null || progress<delay+.34+(side<0?.035:0) ||
@@ -517,16 +593,13 @@ export function mountArmor(video, engine, config) {
     }
     canvas.hidden=progress===0;
     status.textContent=elapsed!==null&&elapsed>=HOLD-1&&!recalled?'飛走了 · 再做一次起飛動作（或按「飛回來」）召回':dressed && progress===1 && !prepared && elapsed===null?'正在準備去背，建議先拍背景':interaction?.show?'裝甲展示中 · 放下雙手退出':tracked?'拍手兩下切換著裝 · 著裝完成可起飛':ready?'依臉部估算身體位置，請讓雙肩入鏡':'請讓臉部或雙肩入鏡';
-    if(!canvas.hidden){
-      renderer.render(scene,camera);
-      // 抓到的手另外畫一次、清掉深度：手舉到胸前或伸向鏡頭時不會被手臂或胸甲蓋住
-      renderer.autoClear=false; renderer.clearDepth(); renderer.render(overlay,camera); renderer.autoClear=true;
-    }
+    if(!canvas.hidden)paint();
   }
   return {start,visor,launch,status,sync(){
     const on=config().enabled!==false;
-    if(!on && engine.armorListening)stop();
+    if(!on && engine.armorListening){if(dressed)undress();else if(!leaving)stop();}
     if(on && !engine.armorListening)status.textContent='';
     engine.armorListening=on;
+    engine.syncListen?.(); // 拍手要聽聲音
   }};
 }

@@ -71,7 +71,7 @@ export class Engine {
   // 'fast'＝手部模型每次偵測都跑（0.9.6：開槍這種靠手腕一甩的觸發器，隔一次才跑會慢 0.1 秒、連發不順）
   needsHands() {
     if (this.armorPreview || this.force?.hands) return 'fast';
-    if (this.previewAxes) return 'fast';
+    if (this.previewAxes || performance.now() < (this.armorAlertUntil || 0)) return 'fast'; // 兩手靠近、可能要拍手
     const on = this.states.filter((st) => st.needs.has('hands') && this.cfg(st.r.id).enabled !== false);
     if (on.some((st) => st.det.fastHands)) return 'fast';
     return on.length > 0 || !!this.armorListening; // 裝甲聽拍手也要看手
@@ -113,9 +113,7 @@ export class Engine {
     this.mixer.setMonitorVolume(s.monitorVolume ?? 0.6);
     this.mixer.sfxVolume = s.sfxVolume ?? 1;
     this.mixer.sendToMeeting = s.mixAudio !== false;
-    // 有啟用的反應要聽聲音（響指）才開始聽麥克風
-    const listen = this.enabled && this.states.some((st) => st.needs.has('audio') && this.cfg(st.r.id).enabled !== false && this.cfg(st.r.id).needSound !== false);
-    this.mixer.setListenClicks?.(listen);
+    this.syncListen();
     // 消失中的反應被關掉 → 直接回來
     this.active = this.active.filter((a) => this.cfg(a.st.r.id).enabled !== false);
     for (const { r } of this.states) {
@@ -128,6 +126,12 @@ export class Engine {
         if (f.type === 'audio') a[f.key] = v ? await this._load(v, () => this.mixer.decode(v)).catch(() => null) : null;
       }
     }
+  }
+
+  // 有啟用的反應要聽聲音（響指、鋼鐵人拍手）才開始聽麥克風
+  syncListen() {
+    const listen = this.enabled && (!!this.armorListening || this.states.some((st) => st.needs.has('audio') && this.cfg(st.r.id).enabled !== false && this.cfg(st.r.id).needSound !== false));
+    this.mixer.setListenClicks?.(listen);
   }
 
   // 自訂動作：依設定增減 states（內建反應不動）。模板或呈現方式改了就重建那一個。

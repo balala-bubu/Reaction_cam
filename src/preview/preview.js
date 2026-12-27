@@ -303,7 +303,7 @@ function renderDetail() {
     h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
     h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
     acts, suit ? armor.status : msg,
-    suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。雙拍著裝或卸裝，輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，手掌張開朝鏡頭停一下會發射掌心炮，一直張著會連發，握拳或放下就停。雙手往兩側張開挺胸停一下會發射胸口砲。雙手打直往下、手腕微微張開停 0.7 秒＝起飛，飛走後再做一次同樣的動作才會飛回來（要能看到手肘和手腕）。') : null,
+    suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。拍手兩下著裝，再拍兩下裝甲會自己飛走（要看得到雙手、也要拍出聲音；麥克風不能用時只看動作）。輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，手掌張開朝鏡頭停一下會發射掌心炮，一直張著會連發，握拳或放下就停。雙手往兩側張開挺胸停一下會發射胸口砲。雙手打直往下、手腕微微張開停 0.7 秒＝起飛，飛走後再做一次同樣的動作才會飛回來（要能看到手肘和手腕）。') : null,
     cust ? customFields(cust) : null,
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);

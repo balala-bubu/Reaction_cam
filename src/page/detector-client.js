@@ -70,7 +70,7 @@ export class DetectorClient {
       this.handModel = m.handModel;
       if (m.segModel) this.segModel = m.segModel;
       if (m.poseModel) this.poseModel = m.poseModel;
-      this.onResult({ face: m.face, hands: m.hands || [], aspect: m.aspect || 1, seg: m.seg || null, pose: m.pose || null }, now);
+      this.onResult({ face: m.face, hands: m.hands || [], aspect: m.aspect || 1, seg: m.seg || null, pose: m.pose || null, sampleAt: m.id }, now);
     }
   }
 

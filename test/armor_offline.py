@@ -31,8 +31,12 @@ close=[('h_bighand',"run(900,()=>person({hands:{R:{x:470,y:300,size:230,tilt:.2}
  ('m_away',"run(2500,()=>person())"),
  ('n_recall',"run(900,()=>person({straight:1,hands:{L:{x:790,y:720,hidden:1},R:{x:490,y:720,hidden:1}}})).then(()=>run(900,()=>person()))"),
  ('o_landed',"run(2600,()=>person())")]
-# 第二個參數選哪一組：fit＝貼身、palm＝手與掌心炮
-shots={'fit':fit,'close':close}.get(sys.argv[2] if len(sys.argv)>2 else '',palm)
+leave=[('p_before',f"run(600,()=>person({{hands:{UP}}}))"),
+ ('q_leave1',"(A.start.onclick(),run(200,()=>person()))"),('r_leave2',"run(260,()=>person())"),('s_leave3',"run(260,()=>person())"),
+ # 飛走途中完全沒有偵測結果也要飛完
+ ('t_gone',"(async()=>{for(let i=0;i<20;i++){clock+=33;const c=cbs;cbs=[];for(const f of c)f(clock)}})()")]
+# 第二個參數選哪一組：fit＝貼身、leave＝卸裝飛走、palm＝手與掌心炮
+shots={'fit':fit,'close':close,'leave':leave}.get(sys.argv[2] if len(sys.argv)>2 else '',palm)
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-proxy-server','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']);pg=b.new_page(viewport={'width':1280,'height':720})
     pg.on('pageerror',lambda e:print('ERR',e));pg.on('console',lambda m:m.type in('error','warning') and 'GPU stall' not in m.text and print(m.text[:300]))
@@ -40,5 +44,6 @@ with sync_playwright() as p:
     pg.evaluate('run(1400,()=>person(),50)');pg.screenshot(path=out+'/0_assemble.jpg',type='jpeg');pg.evaluate('run(2300,()=>person(),50)')
     for n,js in shots:
         pg.evaluate(js);pg.screenshot(path=f'{out}/{n}.jpg',type='jpeg');print(n,pg.evaluate('A.status.textContent'))
+    print('還看得到的圖層',pg.evaluate("[...document.querySelectorAll('canvas.armor-layer')].filter(c=>!c.hidden).length"))
     print('sounds',pg.evaluate('sounds'))
     b.close()

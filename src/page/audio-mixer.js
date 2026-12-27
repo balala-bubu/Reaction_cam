@@ -12,7 +12,7 @@ export class AudioMixer {
     // 響指偵測：聽麥克風裡短促的「啪」（高頻、瞬間很大聲、馬上消失）
     this.listenClicks = false; // 有啟用需要聲音的反應才聽（引擎會設定）
     this.analysers = [];
-    this.clicks = { lastAt: -1e9, count: 0, level: 0 };
+    this.clicks = { lastAt: -1e9, count: 0, level: 0, times: [] }; // times：最近幾聲的時間（拍手兩下用）
     this._floor = 0.005;
     this._clickTimer = null;
     // 0.6.2：響指偵測改用「自己另開的原始麥克風」（關掉降噪、回音消除、自動增益）。
@@ -87,6 +87,11 @@ export class AudioMixer {
     if (!on) this._closeRaw();
   }
 
+  // 現在聽不聽得到「啪」：要有自己的原始麥克風、有收到聲音、而且沒在播我們自己的音效
+  canHear(now = performance.now()) {
+    return !!this._raw && this.ctx?.state === 'running' && now - (this._heardAt ?? -1e9) < 10000 && now >= (this._selfUntil || 0);
+  }
+
   // 另開一條沒有降噪的麥克風，只給響指偵測用（只在本機分析，不送出去）
   async _openRaw() {
     if (this._raw || this.rawState === 'opening' || !this.rawGetUserMedia) { if (!this.rawGetUserMedia) this.rawState = 'shared'; return; }
@@ -132,6 +137,7 @@ export class AudioMixer {
     const rms = Math.sqrt(sum / (buf.length * list.length)) || 1e-6;
     const now = performance.now();
     this.clicks.level = peak;
+    if (peak > 1e-5) this._heardAt = now; // 麥克風是活的（有些麥克風安靜時剛好是 0）
     if (now < (this._selfUntil || 0)) return; // 正在放我們自己的音效
     // 響指：峰值比平常背景大很多倍、又比這段聲音的平均大很多（很「尖」），說話、打字、風扇都達不到
     const sharp = peak / rms > 3.2;
@@ -139,6 +145,7 @@ export class AudioMixer {
     if (sharp && loud && now - this.clicks.lastAt > 250) {
       this.clicks.lastAt = now;
       this.clicks.count++;
+      this.clicks.times = [...this.clicks.times.slice(-5), now];
       this.clicks.peak = peak;
     } else if (now - this.clicks.lastAt > 150) {
       this._floor = this._floor * 0.98 + rms * 0.02; // 背景音量慢慢跟上
