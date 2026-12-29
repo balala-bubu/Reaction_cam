@@ -44,7 +44,7 @@ export function mountDebugPanel(app) {
         h('div', { class: 'more' },
           h('div', { class: 'nums' }),
           h('label', { class: 'sl' }, '門檻 ', h('input', { type: 'range', min: '0.1', max: '1.5', step: '0.05' }), h('span', { class: 'tv' })),
-          h('div', { class: 'btns' }, r.teach === false ? null : h('button', { 'data-act': 'teach' }, '教它認我的動作'), h('button', { 'data-act': 'fire' }, r.effect.type === 'dust' || r.effect.type === 'teleport' ? '測試（消失／回來）' : '測試觸發')),
+          h('div', { class: 'btns' }, r.teach === false ? null : h('button', { 'data-act': 'teach' }, '教它認我的動作'), h('button', { 'data-act': 'fire' }, r.effect.type === 'dust' || r.effect.type === 'auroraGate' || r.effect.type === 'teleport' ? '測試（消失／回來）' : '測試觸發')),
           h('div', { class: 'msg' }))));
     root.append(css(PANEL_CSS), h('div', { class: 'p' },
       h('div', { class: 'h' }, h('span', {}, `Reaction Cam ${VERSION}`), h('button', { class: 'x', title: '隱藏（Alt+Shift+R）' }, '✕')),

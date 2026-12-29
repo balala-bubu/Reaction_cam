@@ -269,3 +269,8 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 骨架：`joint-track.js` 每個關節濾雜訊＋照速度補偵測延遲（用 `sampleAt` 拍攝時間）＋漏抓留 450ms＋看到↔猜的切換用 `blend` 滑過去。參數是模擬動作調出來的（延遲與甩過頭的取捨，REACH .1）；舊的做法是直接追最後一次偵測。偵測中斷 1.5 秒才隱藏裝甲（原 0.55 秒）。
 - 卸裝：`armor-exit.js`，拍手／按鈕／取消勾選／整類關閉／總開關都走 `undress()`，記下當下位置後只看時間飛出畫面（EXIT_MS 1150），飛完才 `stop()`。**不要再倒著播著裝動畫**（要 3 秒、要靠偵測，手和前臂最後才走，看起來像卡住）。關鏡頭是直接收掉。
 - 預覽 `python3 test/armor_offline.py <夾> leave`；測試在 `test/armor.test.mjs`。**待使用者實測：真人拍手的收音靈敏度、裝甲跟手。**
+
+## 0.22.0：極光之門（傳送門，原創設計）
+- 反應 `aurora-gate`（asset 極光之門，priority 4，人物類）＝`circleDraw`（fastHands；一手食指＋中指伸直停住，另一手食指尖同方向繞 ≥1 圈；用位置追手、容許漏抓 500ms；成立後要停 500ms 才能再算）× 效果 `auroraGate`（toggle、segmentation：開門 → 橫條往門中心吸 → 關門 → 隱形；再做一次從門裡出來）。內建音 gateOpen／gateBack。
+- **門的造型是自己設計的（直立尖葉形、青綠／藍／紫極光），不要改成電影裡的樣子。**人用 `scene.core` 切（背景壓暗時擴大的遮罩會變一圈灰邊）。
+- 預覽 `python3 test/vanish_offline.py <夾> aurora-gate`，測試在 `test/new-gestures.test.mjs`。**待使用者實測：畫圈的抓取率、會不會跟別的手勢互搶。**

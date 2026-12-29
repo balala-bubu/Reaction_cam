@@ -36,6 +36,7 @@ import deathBall from './death-ball.js';
 import spiritBomb from './spirit-bomb.js';
 import summonHammer from './summon-hammer.js';
 import doubleV from './double-v.js';
-const list = [oneBrowRaise, mouthOpen, smile, handsOnHead, pointingUp, handToEar, shaka, handsUp, headTiltUp, laugh, pointAtSelf, fistPunch, snap, twoFingersForehead, kamehameha, thumbBlow, spiderWeb, fingerGun, mouthClosed, handsBehindHead, handsNotInFront, fingerFrame, handsOverlapBack, wristsTogether, clawFlick, okBubble, armsCircle, armsCross, headBonk, crossSign, poseReady, customPose, deathBall, spiritBomb, summonHammer, doubleV];
+import circleDraw from './circle-draw.js';
+const list = [oneBrowRaise, mouthOpen, smile, handsOnHead, pointingUp, handToEar, shaka, handsUp, headTiltUp, laugh, pointAtSelf, fistPunch, snap, twoFingersForehead, kamehameha, thumbBlow, spiderWeb, fingerGun, mouthClosed, handsBehindHead, handsNotInFront, fingerFrame, handsOverlapBack, wristsTogether, clawFlick, okBubble, armsCircle, armsCross, headBonk, crossSign, poseReady, customPose, deathBall, spiritBomb, summonHammer, doubleV, circleDraw];
 export const detectors = Object.fromEntries(list.map((d) => [d.name, d]));
 export default list;

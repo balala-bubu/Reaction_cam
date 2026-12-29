@@ -27,14 +27,14 @@ const engine = () => app()?.engine;
 const CATS = [
   { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
   { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
-  { id: 'person', sub: '人物', name: '特效', ids: ['armor', 'snap-vanish', 'teleport-vanish', 'head-bonk', 'shadow-clone'] },
+  { id: 'person', sub: '人物', name: '特效', ids: ['armor', 'snap-vanish', 'teleport-vanish', 'aurora-gate', 'head-bonk', 'shadow-clone'] },
   { id: 'custom', sub: '我的', name: '自訂', ids: [] },
 ];
 // 新增的內建反應沒寫進上面的話，放到「動作特效」
 for (const r of reactions) if (!CATS.some((c) => c.ids.includes(r.id))) CATS[1].ids.push(r.id);
 const ICON = { armor: '🦾', 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
   kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', mjolnir: '🔨', fireworks: '🎆', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
-  'snap-vanish': '🫰', 'teleport-vanish': '✨', 'head-bonk': '🔨', 'shadow-clone': '👥' };
+  'snap-vanish': '🫰', 'teleport-vanish': '✨', 'aurora-gate': '🌌', 'head-bonk': '🔨', 'shadow-clone': '👥' };
 
 let S = null;          // 目前設定（chrome.storage）
 let shown = null;      // 補上素材資料夾之後（顯示縮圖用）
@@ -286,7 +286,7 @@ function renderDetail() {
   const n = splitName(r);
   const msg = h('div', { class: 'msg' });
   const acts = h('div', { class: 'acts' },
-    h('button', { class: 'primary', onclick: () => { engine()?.fire(r.id); } }, r.effect.type === 'dust' || r.effect.type === 'teleport' || r.effect.type === 'shadowClone' ? '測試（消失／回來）' : '測試觸發'),
+    h('button', { class: 'primary', onclick: () => { engine()?.fire(r.id); } }, r.effect.type === 'dust' || r.effect.type === 'auroraGate' || r.effect.type === 'teleport' || r.effect.type === 'shadowClone' ? '測試（消失／回來）' : '測試觸發'),
     r.teach === false ? null : h('button', { class: 'ghost', onclick: async () => {
       const e = engine(); if (!e) return;
       const res = await e.teach(r.id, (label, left) => { msg.textContent = left > 0 ? `${label}（${Math.ceil(left / 1000)}）` : label; });

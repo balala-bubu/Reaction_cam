@@ -108,5 +108,27 @@ check('手張開（五指）', dv([vHand(0.25, 0.5, 'imrp'), vHand(0.75, 0.5, 'i
 check('食指朝上（只有一指）', dv([vHand(0.25, 0.5, 'i'), vHand(0.75, 0.5, 'i')]), 'low');
 check('兩手疊在一起', dv([vHand(0.5, 0.5), vHand(0.52, 0.5)]), 'low');
 
+// 0.22.0 一手比兩指＋另一手畫圈（極光之門）
+import circleDraw from '../src/detectors/circle-draw.js';
+function drawRun(right, { ext = 'im', ms = 2000, miss = () => false, det = circleDraw.create({}), t0 = 0 } = {}) {
+  let m = 0, fires = 0, was = false;
+  for (let t = 0; t <= ms; t += 67) {
+    const [x, y] = right(t), hands = [vHand(0.3, 0.5, ext)];
+    if (!miss(t)) hands.push(vHand(x, y, 'i'));
+    const s = det.update({ hands, aspect: 1 }, t0 + t).score;
+    m = Math.max(m, s); if (s >= 1 && !was) fires++; was = s >= 1;
+  }
+  return { m, fires, det };
+}
+const circ = (T, r = 0.09) => (t) => [0.7 + r * Math.cos(t / T * 6.283), 0.5 + r * Math.sin(t / T * 6.283)];
+check('兩指＋畫圈', drawRun(circ(900)).m, 'high');
+check('兩指＋畫橢圓（慢、漏抓）', drawRun((t) => [0.7 + 0.11 * Math.cos(t / 210), 0.5 - 0.06 * Math.sin(t / 210)], { miss: (t) => (t / 67 | 0) % 4 === 0 }).m, 'high');
+check('兩指＋另一手不動', drawRun(() => [0.7, 0.5]).m, 'low');
+check('兩指＋另一手左右揮', drawRun((t) => [0.7 + 0.12 * Math.sin(t / 150), 0.5 + 0.01 * Math.cos(t / 90)]).m, 'low');
+check('手張開＋另一手畫圈', drawRun(circ(900), { ext: 'imrp' }).m, 'low');
+{ const r = drawRun(circ(900), { ms: 6000 }); check('一直畫不停只算一次', r.fires === 1 ? 1 : 0, 'high');
+  drawRun(() => [0.79, 0.5], { ms: 1200, det: r.det, t0: 6067 });
+  check('停一下再畫＝第二次', drawRun(circ(900), { det: r.det, t0: 7400 }).fires === 1 ? 1 : 0, 'high'); }
+
 console.log(fail ? `\n${fail} 個失敗` : '\n全部通過');
 process.exit(fail ? 1 : 0);

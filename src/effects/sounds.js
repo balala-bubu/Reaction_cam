@@ -1,5 +1,9 @@
 // 內建合成音效（沒上傳音檔時用）。全部用 Web Audio 現場合成，不含任何外部音檔。
 export const builtinSounds = {
+  // 極光之門（0.22.0）：和弦泛音慢慢亮起＋氣流 → 吸進去的往上掃 → 關門低頻一沉，2.7 秒
+  gateOpen(ctx) { return gate(ctx, 2.7, 1.0, 2.0); },
+  // 從門裡回來：開門短一點，2.4 秒
+  gateBack(ctx) { return gate(ctx, 2.4, 0.7, 1.7); },
   // 掌心炮集氣（0.18.0）：往上爬升的電流嗡聲，0.75 秒
   palmCharge(ctx) {
     const sr = ctx.sampleRate, len = Math.floor(sr * 0.75);
@@ -495,6 +499,28 @@ function metal(ctx, dur, dir) {
     partials.forEach((pf, k) => { ph[k] += (2 * Math.PI * pf) / sr; ring += Math.sin(ph[k]) / (k + 1.5); });
     ring *= Math.max(0, Math.min(1, (t - 0.06) / 0.02)) * Math.exp(-t * (dir > 0 ? 7 : 12)) * 0.6;
     d[i] = Math.tanh((scrape + ring) * 1.6) * 0.8;
+  }
+  return buf;
+}
+
+// 極光之門：tp＝開始吸的時間、tc＝開始關門的時間（秒）
+function gate(ctx, dur, tp, tc) {
+  const sr = ctx.sampleRate, len = Math.floor(sr * dur);
+  const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  const F = [196, 293.7, 440, 659.3, 987.8, 1318.5];
+  let lp = 0, lp2 = 0, sw = 0, k = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr, pull = Math.max(0, Math.min(1, (t - tp) / (tc - tp)));
+    let pad = 0;
+    for (let j = 0; j < F.length; j++) pad += Math.sin(2 * Math.PI * F[j] * t + 1.5 * Math.sin(2 * Math.PI * (0.7 + j * 0.23) * t)) * Math.min(1, Math.max(0, (t - j * 0.1) / 0.35)) / (1 + j * 0.6);
+    const fc = 0.03 + 0.1 * Math.min(1, t / tp) + 0.22 * pull;
+    lp += ((Math.random() * 2 - 1) - lp) * fc; lp2 += (lp - lp2) * 0.02;
+    const on = t > tp && t < tc + 0.05 ? Math.sin(Math.PI * Math.min(1, (t - tp) / (tc + 0.05 - tp))) : 0;
+    sw += (2 * Math.PI * (160 + 900 * pull * pull)) / sr;
+    const u = t - tc - 0.35;
+    if (u > 0) k += (2 * Math.PI * (45 + 90 * Math.exp(-u * 16))) / sr;
+    const body = t < tc + 0.35 ? 1 : Math.exp(-(t - tc - 0.35) * 9);
+    d[i] = Math.tanh((pad * 0.16 + (lp - lp2) * (0.5 + 0.9 * pull) + Math.sin(sw) * 0.22 * on) * body + (u > 0 ? Math.sin(k) * Math.exp(-u * 9) * 0.9 : 0)) * Math.min(1, t / 0.04) * Math.min(1, (dur - t) / 0.08) * 0.75;
   }
   return buf;
 }

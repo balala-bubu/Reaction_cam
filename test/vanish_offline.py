@@ -24,6 +24,7 @@ with sync_playwright() as p:
     page.wait_for_function('window.__reactionCam', timeout=20000)
     rid = sys.argv[2] if len(sys.argv) > 2 else 'snap-vanish'
     shots = {'id': rid, 'out': [100, 200, 300, 400, 500, 650, 900], 'in': [100, 250, 400, 550, 800]} if rid == 'teleport-vanish' \
+        else {'id': rid, 'out': [150, 400, 700, 1000, 1300, 1550, 1750, 1950, 2150, 2350, 2550], 'in': [300, 700, 950, 1200, 1500, 1900, 2200]} if rid == 'aurora-gate' \
         else {'id': rid, 'out': [300, 700, 1100, 1500, 1900, 2400, 3200, 4300], 'in': [400, 900, 1400, 1900, 2400, 3300]}
     res = page.evaluate('(s) => runOffline(s)', shots)
     for k, v in res.pop('imgs').items():

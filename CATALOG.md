@@ -40,6 +40,7 @@
 | spiritBomb | hands | 元氣彈：雙手張開高舉過頭（明顯比頭頂高、兩手分開）＝集氣；兩手一起用力往下揮＝砸向螢幕（只有往下揮才算，info.push、info.aim）；手超出畫面時用身體姿勢備援（反應要加 poseReady） | `swing`：揮多遠才算丟出去（幾個手掌長，0.4 秒內），預設 1.5；`window`：手放下後多久內揮出去還算（毫秒），預設 900 |
 | summonHammer | hands | 召喚雷神之鎚：手臂伸出去、手掌正面張開停住 hold 毫秒＝鎚子飛過來握在手上；往下揮＝雷擊（info.strike）；舉過頭停 2 秒＝集雷（info.charged），再往下揮＝大雷擊；頭頂畫圈＝甩鎚（info.spinning），甩著張手＝丟出去打鏡頭再飛回來（info.throw）；握拳後張開停住＝放開（info.push） | `hold`：手掌張開要停多久才召喚（毫秒），預設 2000；`swing`：雷擊：0.45 秒內往下揮多遠（幾個手掌長），預設 0.9；`gap`：兩次雷擊之間至少隔多久（毫秒），預設 900；`lostMs`：握著時手不見多久就算放掉（毫秒），預設 1500；`releaseMs`：握拳之後張開手停多久算放開（毫秒），預設 700；`chargeHold`：舉高停多久開始集雷（毫秒），預設 1200；舉越久畫面越暗、雷越多（info.chargeMs） |
 | doubleV | hands | 雙手比 YA（✌️✌️）：兩隻手都是食指＋中指張開成 V、無名指和小指收起；兩手要分開 |  |
+| circleDraw | hands | 一手比兩指停住、另一手畫圈（同一個方向約一圈）；成立後要停一下才能再觸發 | `turns`：要畫幾圈，預設 1；`restMs`：再次觸發前要停多久，預設 500 |
 
 ## 效果 effects/
 
@@ -64,8 +65,9 @@
 | spiritBomb | 元氣彈：雙手高舉過頭，頭上集出越來越大的藍白色發光能量球；四面八方（尤其從下面）飛來發亮的晶點被吸進球裡、集中線指向球，球越大越多；兩手往下揮＝砸向螢幕、往旁邊揮＝往那邊丟出去爆炸；手放下沒揮→縮小散掉 | `chargeMs`：集氣多久長到最大，預設 8000；`maxR`：最大的球半徑（畫面高的幾倍），預設 0.85（直徑比畫面還高）；`flyMs`：飛出去要多久（最大的球），預設 700；小球比較快；`boomMs`：爆炸多久，預設 2200；`cancelMs`：取消時散掉要多久，預設 600 |
 | mjolnir | 雷神之鎚：正面張開手掌停 2 秒，鎚子從畫面外飛過來握到手上（3D 模型，握柄藏在拳頭裡）；握著時鎚頭偶爾竄電，用力往下揮＝天上劈下雷擊；舉過頭停 2 秒＝集雷（閃電一直劈在鎚子上），再往下揮＝大雷擊；頭頂畫圈＝鎚子水平甩圈越甩越快，甩著張手＝飛向鏡頭砸一下再飛回來；握拳後張開手或手離開畫面＝鎚子掉下去 | `size`：鎚子全長（幾個手掌長），預設 3.8（0.15.1 使用者：太小像玩具）；`maxLen`：鎚子全長最多幾個畫面高（手很靠近鏡頭時不會大到整支跑出畫面），預設 0.85；`flyMs`：飛過來要多久（毫秒），預設 700；`strikeMs`：一次雷擊多久（毫秒），預設 1500；`dropMs`：放開後掉下去要多久（毫秒），預設 1000；`leadMs`：往前預測多久補偵測延遲（毫秒），預設 32；`throwMs`：丟出去到飛回手上要多久（毫秒），預設 1500 |
 | fireworks | 放煙火：畫面變成夜晚，從畫面底部升空一整場 5 秒的煙火秀（菊花、垂柳、星塵、二次爆裂），煙火在你後面的天空綻放，顏色照亮人和房間 | `count`：煙火數量 4～36，預設 18（越多越熱鬧也越吃效能）；`night`：畫面變暗的程度 0～1，預設 0.8；`light`：煙火照亮畫面的強度 0～2，預設 1；`res`：煙火渲染寬度（像素），預設 960（電腦慢可以調低） |
+| auroraGate | 極光之門：身後打開尖葉形光門，把人吸進去（第一次觸發）／從門裡回來（第二次觸發） | `openMs`：開門多久，預設 1000；`pullMs`：吸進去多久，預設 1000；`closeMs`：關門多久，預設 700 |
 
-內建合成音效（fallbackSound）：palmCharge、palmBlast、bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike、fireworks
+內建合成音效（fallbackSound）：gateOpen、gateBack、palmCharge、palmBlast、bubblePop、snikt、sniktBack、clawSlash、clawStab、thwip、webStick、gunshot、boom、dust、teleport、teleportBack、dustBack、charge、blast、blowUp、boing、neonDing、neonBuzz、bonk、poof、hammerWhoosh、thunderCatch、thunderCharge、thunderStrike、fireworks
 
 ## 反應 reactions/
 
@@ -99,3 +101,4 @@
 | spirit-bomb | 雙手高舉過頭 → 元氣彈（越集越大，往下揮丟出去） | spiritBomb ＋ poseReady（維持 500ms，冷卻 1500ms） | spiritBomb | threshold(range)、sound(audio)、soundFire(audio)、soundBoom(audio) |
 | mjolnir | 正面張開手掌停 2 秒 → 雷神之鎚飛過來（往下揮＝雷擊、舉高集雷、頭頂畫圈甩鎚） | summonHammer（維持 0ms，冷卻 1200ms） | mjolnir | threshold(range)、hold(range)、swing(range)、sound(audio)、soundCatch(audio)、soundStrike(audio)、soundCharge(audio)、soundThrow(audio) |
 | fireworks | 雙手比 YA 停 1 秒 → 放煙火 | doubleV（維持 1000ms，冷卻 1500ms） | fireworks | threshold(range)、sound(audio) |
+| aurora-gate | 一手比兩指＋另一手畫圈 → 極光之門把你傳走／再畫一次回來 | circleDraw（維持 0ms，冷卻 1000ms） | auroraGate | threshold(range)、sound(audio)、soundBack(audio) |
