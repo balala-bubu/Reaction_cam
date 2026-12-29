@@ -28,6 +28,8 @@
       <div class="stage" id="stage">
         <video id="v" autoplay muted playsinline></video>
         <div class="start" id="start">
+          <div class="demo" aria-hidden="true"><span>🤨<i>挑眉</i></span><span>😱<i>抱頭張嘴</i></span><span>🫰<i>彈響指</i></span></div>
+          <h1>對鏡頭做個動作，<wbr>特效就跑出來</h1>
           <button id="go" class="primary">開啟攝影機與麥克風</button>
           <div class="hint">瀏覽器會問你要不要允許，請按允許</div>
           <div class="err" id="err"></div>
@@ -77,15 +79,13 @@
     </section>
 
     <section id="home" class="home-col">
-      <nav class="cats">
-        <button id="prev" class="arrow" aria-label="上一個類別">‹</button>
-        <div class="cat-title"><small id="cat-sub"></small><span id="cat-name"></span></div>
-        <button id="next" class="arrow" aria-label="下一個類別">›</button>
-      </nav>
-      <div class="dots" id="dots"></div>
-      <button id="catsw" class="catsw" role="switch" aria-checked="true" title="整個類別一鍵關閉／打開（打開會還原原本勾選的）"><i></i><span></span></button>
+      <!-- 類別做成資料夾標籤（0.27.0）：一眼看到全部類別，按鈕由 preview.js 產生 -->
+      <nav id="tabs" class="tabs" role="tablist" aria-label="類別"></nav>
+      <div id="folder" class="folder" role="tabpanel">
+      <button id="catsw" class="catsw" role="switch" aria-checked="true" title="整個類別一鍵關閉／打開（打開會還原原本勾選的）"><span></span><i></i></button>
       <div id="grid" class="grid"></div>
       <div id="savebar" class="savebar"></div>
+      </div>
     </section>
   </div>
 </div>

@@ -298,3 +298,8 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - `src/page/quick.js`（控制台和試鏡頁共用）：每個能按的東西有代號 r:／s:／x:／f:／c:。`settings.favs`＝代號清單（順序＝Alt+1～6，看 ev.code，capture 搶在 Meet 前面；帶 Shift 的不處理）；找不到或要用手比的自動跳過。滑到小圓鈕出現最愛列（`.strip`），面板沒開時的提示用 `.toast`。
 - 組合鍵 `{id, icon, name, parts:[{ref, at}]}`：內建在 `src/board/index.js` COMBOS，自己組的在 `settings.combos`（備份合併 pack.js mergeBackup 也會補）；`board.combo()` 用計時器放晚一點的零件，stopAll 會取消。**換掉「鼓聲滾動」的聲音檔時，「揭曉」撒彩帶的時間點（2680ms）不會跟著變。**
 - 測試都在 `test/board.test.mjs`。
+
+## 0.27.0：試鏡頁新版面（資料夾標籤＋鏡頭固定）
+- 使用者要求參考 Pinterest／Dribbble 改善 UI。寬 ≥1080：左邊動作資料夾（自己捲動）、右邊鏡頭固定；點卡片只換左欄，鏡頭不動。更窄就照舊上下排。樣式在 preview.css 最下面「0.27.0」段（蓋過前面的舊規則）。
+- 類別箭頭＋圓點換成 `#tabs` 標籤（`goCat(i)`，←→ 鍵照舊），名稱用 categories.js 的 `tab` 欄位，顏色 `--c-類別`；新增類別要同時補 `tab`、`--c-*`、`.t-*`、`body.cat-*`。
+- 沒圖片的卡片：emoji 後面用 mask 剪的色塊（--shape／--blob），不用黃色塊（黃 emoji 會看不見）。Meet 控制台（dock.js）還是舊外觀。

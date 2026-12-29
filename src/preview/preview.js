@@ -12,7 +12,7 @@ import { STORAGE_KEY, mergeSettings, stamp, isMine } from '../lib/settings.js';
 import { importImage } from '../lib/animated-image.js';
 import { withBundled } from '../lib/bundled.js';
 import { h, css } from '../lib/dom.js';
-import { CATS, ICON, splitName, catIsOff, toggleCat } from '../lib/categories.js';
+import { CATS, ICON, splitName, catIds, catIsOff, toggleCat } from '../lib/categories.js';
 import { boardUI, BOARD_CSS } from '../page/board-ui.js';
 import { makeQuick, QUICK_CSS } from '../page/quick.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
@@ -77,17 +77,34 @@ function renderCats() {
   const g = $('grid');
   if (g.offsetHeight) { g.style.minHeight = g.offsetHeight + 'px'; clearTimeout(holdTimer); holdTimer = setTimeout(() => { g.style.minHeight = ''; }, 900); }
   document.body.className = 'cat-' + c.id;
-  $('cat-sub').textContent = c.sub; $('cat-name').textContent = c.name;
-  $('dots').replaceChildren(...CATS.map((_, i) => h('i', { class: i === catIdx ? 'on' : '' })));
+  renderTabs();
   renderGrid();
   updateCatSwitch();
+}
+
+// 資料夾標籤：按鈕只建一次，之後只換選取狀態（鍵盤焦點才不會不見）
+function renderTabs() {
+  const box = $('tabs');
+  if (!box.children.length) box.replaceChildren(...CATS.map((c, i) => h('button', { class: `tab t-${c.id}`, type: 'button', role: 'tab', 'aria-controls': 'folder', onclick: () => goCat(i) }, c.tab)));
+  [...box.children].forEach((b, i) => { b.setAttribute('aria-selected', String(i === catIdx)); b.tabIndex = i === catIdx ? 0 : -1; });
+}
+function goCat(i) {
+  const n = CATS.length, to = (i + n) % n;
+  if (to === catIdx) return;
+  dir = i > catIdx ? 1 : -1; catIdx = to;
+  const focus = $('tabs').contains(document.activeElement);
+  renderCats();
+  $('folder').scrollTop = 0;
+  if (focus) $('tabs').children[catIdx].focus();
 }
 
 // ---------- 類別總開關（0.18.3，邏輯在 lib/categories.js）----------
 function updateCatSwitch() {
   const c = CATS[catIdx], off = catIsOff(S, c), b = $('catsw');
   b.setAttribute('aria-checked', String(!off));
-  b.lastElementChild.textContent = off ? `${c.sub}${c.name}：已關閉（點一下還原）` : `${c.sub}${c.name}：開啟中`;
+  const ids = catIds(S, c).filter((id) => R(id)), on = ids.filter((id) => C(id).enabled !== false).length;
+  b.firstElementChild.textContent = off ? `${c.tab}全部關閉中，打開會還原` : `${ids.length} 個，開著 ${on} 個`;
+  b.hidden = !ids.length;
   $('grid').classList.toggle('cat-off', off);
 }
 $('catsw').onclick = async () => {
@@ -104,7 +121,7 @@ function thumb(id, r) {
 function check(id) {
   const on = C(id).enabled !== false;
   const b = h('button', { class: 'chk' + (on ? '' : ' off'), title: on ? '已開啟（點一下關掉）' : '已關閉（點一下開啟）', 'aria-label': '開關' }, '✓');
-  b.onclick = (e) => { e.stopPropagation(); if (catIsOff(S, CATS[catIdx])) { flashSaved('這一類目前整個關閉，請先打開類別開關'); return; } const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }); };
+  b.onclick = (e) => { e.stopPropagation(); if (catIsOff(S, CATS[catIdx])) { flashSaved('這一類目前整個關閉，請先打開類別開關'); return; } const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }).then(updateCatSwitch); };
   return b;
 }
 
@@ -139,16 +156,18 @@ function renderGrid() {
     cards.push(card);
   }
   if (c.id === 'custom') cards.push(h('div', { class: 'card add', onclick: pickPack }, h('div', { class: 'thumb' }, '📦'), h('div', { class: 'name' }, '匯入特效包'), h('div', { class: 'sub' }, '朋友給你的檔案，也可以直接拖進來')));
-  cards.forEach((el, i) => { el.style.setProperty('--dir', dir); el.style.animationDelay = `${i * 40}ms`; });
+  cards.forEach((el, i) => {
+    el.style.setProperty('--dir', dir); el.style.animationDelay = `${Math.min(i, 8) * 18}ms`;
+    el.tabIndex = 0; // 鍵盤也能打開
+    el.onkeydown = (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } };
+  });
   $('grid').replaceChildren(...cards);
 }
 
-$('prev').onclick = () => { dir = -1; catIdx = (catIdx + CATS.length - 1) % CATS.length; renderCats(); };
-$('next').onclick = () => { dir = 1; catIdx = (catIdx + 1) % CATS.length; renderCats(); };
 window.addEventListener('keydown', (e) => {
   if (openId || e.target.tagName === 'INPUT') return;
-  if (e.key === 'ArrowLeft') $('prev').click();
-  if (e.key === 'ArrowRight') $('next').click();
+  if (e.key === 'ArrowLeft') goCat(catIdx - 1);
+  if (e.key === 'ArrowRight') goCat(catIdx + 1);
 });
 
 // ---------- 設定面板 ----------
