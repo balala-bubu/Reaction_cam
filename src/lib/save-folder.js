@@ -33,6 +33,7 @@ export async function folderStatus() {
 }
 
 // 要在按鈕的點擊裡呼叫（瀏覽器規定）
+export const folderHandle = () => getHandle();
 export async function linkFolder() {
   const h = await window.showDirectoryPicker({ id: 'reaction-cam', mode: 'readwrite', startIn: 'documents' });
   await setHandle(h);
@@ -53,6 +54,14 @@ export async function readBackup(h) {
   } catch { return null; }
 }
 
+// 要寫的內容比資料夾裡的少了自訂動作 → 先把舊的留一份「上一份」，刪錯或被清空都救得回來
+export const PREV = 'reaction-cam-存檔-上一份.json';
+async function write(h, name, data) {
+  const w = await (await h.getFileHandle(name, { create: true })).createWritable();
+  await w.write(JSON.stringify(data));
+  await w.close();
+}
+
 let timer = null, pending = null;
 // 改動後 1.5 秒寫一次（連續拖滑桿只寫最後一次）。回傳 Promise<'ok'|'none'|'ask'|'error'>
 export function scheduleWrite(settings) {
@@ -64,10 +73,9 @@ export function scheduleWrite(settings) {
       if (!h) return res('none');
       try {
         if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return res('ask');
-        const fh = await h.getFileHandle(FILE, { create: true });
-        const w = await fh.createWritable();
-        await w.write(JSON.stringify({ app: 'reaction-cam', version: 1, savedAt: new Date().toISOString(), settings: pending }));
-        await w.close();
+        const old = await readBackup(h);
+        if (old && (old.settings.custom || []).some((c) => !(pending.custom || []).some((x) => x.id === c.id))) await write(h, PREV, old);
+        await write(h, FILE, { app: 'reaction-cam', version: 1, savedAt: new Date().toISOString(), settings: pending });
         res('ok');
       } catch (e) { console.warn('[reaction-cam] 寫入存檔資料夾失敗', e); res('error'); }
     }, 1500);

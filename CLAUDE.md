@@ -274,3 +274,11 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 反應 `aurora-gate`（asset 極光之門，priority 4，人物類）＝`circleDraw`（fastHands；一手食指＋中指伸直停住，另一手食指尖同方向繞 ≥1 圈；用位置追手、容許漏抓 500ms；成立後要停 500ms 才能再算）× 效果 `auroraGate`（toggle、segmentation：開門 → 橫條往門中心吸 → 關門 → 隱形；再做一次從門裡出來）。內建音 gateOpen／gateBack。
 - 門：直立尖葉形、青綠／藍／紫極光。人用 `scene.core` 切（背景壓暗時擴大的遮罩會變一圈灰邊）。
 - 預覽 `python3 test/vanish_offline.py <夾> aurora-gate`，測試在 `test/new-gestures.test.mjs`。**待使用者實測：畫圈的抓取率、會不會跟別的手勢互搶。**
+
+## 0.23.0：自訂特效重做（不會不見、不用錄、可以分享）
+- **真正的大 bug**：手的門檻 near／far 以前掛在 `tpl.hands` 陣列的屬性上，chrome.storage／JSON 會丟掉 → 擴充版用手的自訂動作存檔後分數 NaN、永遠不觸發（網站版用 IndexedDB 沒事，單元測試沒過存檔也沒抓到）。現在放 `tpl.handsRange`；舊模板用 HANDS_FALLBACK 補。**要存進 storage 的東西一律只用純物件，測試要過一次 JSON。**
+- 另一個不見的原因：設定頁用計數器略過自己的 onChanged，內容沒變時不會通知 → 漏接更新 → 之後用舊資料蓋掉自訂動作。改成 `stamp()`／`isMine()`（settings.js）；新的寫入頁面都要用它，不是設定頁寫的要 `delete s._by`。試鏡頁 save 排隊執行。
+- 現成手勢 `lib/preset-gestures.js`（比讚、倒讚、YA、比三、張開、握拳）：`tpl = {preset, uses, handCount}`，看手指伸直不比對模板；加新手勢＝PRESETS 加一筆＋read() 加一個分數。比 YA 只有一隻手入鏡時才算（兩手 YA＝放煙火、另一手畫圈＝極光之門）。**只用合成關鍵點測過，待使用者實測。**
+- 特效包 `lib/pack.js`：makePack／readPack（別人給的檔案，逐欄檢查）／addItems／mergeBackup。匯入鈕或把 .json 拖到頁面任何地方；備份檔也能匯入。
+- 存檔資料夾：選到有舊存檔的資料夾＝合併（不再問要蓋哪邊）；開頁時瀏覽器是空的就自動找回，不會拿空的蓋掉備份；少了特效時先留 `reaction-cam-存檔-上一份.json`。測試可以用 `navigator.storage.getDirectory()` 的子資料夾頂替 showDirectoryPicker。
+- 第一次安裝自動開試鏡頁（background.js）。測試 `node test/custom-pack.test.mjs`。

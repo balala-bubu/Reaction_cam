@@ -1,6 +1,6 @@
 // 設定彈窗。反應的設定專案全部從 reactions/*.js 的 settings 欄位自動生成。
 import reactions from '../reactions/index.js';
-import { STORAGE_KEY, mergeSettings, holdScale } from '../lib/settings.js';
+import { STORAGE_KEY, mergeSettings, holdScale, stamp, isMine } from '../lib/settings.js';
 import { layoutImage, DEFAULT_VIEW } from '../effects/image-layout.js';
 import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -14,8 +14,7 @@ const fromFolder = (r, key) => !s.reactions[r.id][key] && !!folder.reactions[r.i
 let s = null;
 const IN_TAB = document.body.dataset.mode === 'tab';
 // 自己存的變更不要再觸發重新整理（否則畫面上的編輯器會拿到舊的設定物件）
-let selfSaves = 0;
-const save = () => { selfSaves++; return chrome.storage.local.set({ [STORAGE_KEY]: s }); };
+const save = () => chrome.storage.local.set({ [STORAGE_KEY]: stamp(s) });
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -308,6 +307,13 @@ async function playSound(r) {
 function renderReactions() {
   const box = document.getElementById('reactions');
   box.replaceChildren();
+  // 自訂特效（0.23.0）：這裡只開關，內容到試鏡頁改
+  for (const cu of s.custom || []) {
+    const c = s.reactions[cu.id], on = el('input', { type: 'checkbox' });
+    on.checked = c.enabled !== false;
+    on.onchange = () => { c.enabled = on.checked; save(); };
+    box.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', { text: `自訂：${cu.name}` }), on)));
+  }
   for (const r of reactions) {
     const c = s.reactions[r.id];
     const on = el('input', { type: 'checkbox' });
@@ -354,7 +360,7 @@ tabStatus();
 // 別的地方（設定分頁、Meet 面板）改了設定，這裡跟著更新
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area !== 'local' || !ch[STORAGE_KEY]) return;
-  if (selfSaves > 0) { selfSaves--; return; }
+  if (isMine(ch[STORAGE_KEY].newValue)) return;
   s = mergeSettings(ch[STORAGE_KEY].newValue);
   render();
 });

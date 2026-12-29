@@ -8,12 +8,14 @@ import '../page/main.js';
 import { mountSkeleton } from './skeleton.js';
 import { mountRecorder } from './recorder.js';
 import reactions from '../reactions/index.js';
-import { STORAGE_KEY, mergeSettings } from '../lib/settings.js';
+import { STORAGE_KEY, mergeSettings, stamp, isMine } from '../lib/settings.js';
 import { withBundled } from '../lib/bundled.js';
 import { h } from '../lib/dom.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
 import { CUSTOM_MODES, makeCustomReaction, newCustomId } from '../lib/custom.js';
 import { extract, buildTemplate, match } from '../lib/pose-features.js';
+import { PRESETS, presetOf, presetTpl } from '../lib/preset-gestures.js';
+import { makePack, readPack, addItems, mergeBackup } from '../lib/pack.js';
 import * as folder from '../lib/save-folder.js';
 import { viewEditor } from '../lib/view-editor.js';
 import { builtinSounds } from '../effects/sounds.js';
@@ -54,13 +56,15 @@ const C = (id) => S.reactions[id] || (S.reactions[id] = { enabled: true });
 const splitName = (r) => { const [a, b] = r.name.split('→').map((x) => x.trim()); return { action: a, result: b || '' }; };
 
 // ---------- 存檔 ----------
-let selfSave = 0;
-async function save(mut) {
+let saveQ = Promise.resolve(); // 一次存一筆：連點時不會互相蓋掉
+function save(mut) { return (saveQ = saveQ.catch(() => {}).then(() => saveNow(mut))); }
+async function saveNow(mut) {
   const res = await chrome.storage.local.get(STORAGE_KEY);
   const s = mergeSettings(res[STORAGE_KEY]);
   mut(s);
-  S = s; selfSave++;
-  await chrome.storage.local.set({ [STORAGE_KEY]: s });
+  await chrome.storage.local.set({ [STORAGE_KEY]: stamp(s) });
+  S = s;
+  if (hasStuff(s)) navigator.storage?.persist?.().catch(() => {}); // 請瀏覽器不要自動清掉（網站版）
   await refreshShown();
   flashSaved('已儲存');
   folder.scheduleWrite(s).then((st) => { if (st === 'ok') flashSaved('已儲存，也寫進存檔資料夾'); else if (st === 'ask' || st === 'error') renderSaveBar(); });
@@ -116,7 +120,7 @@ $('catsw').onclick = async () => {
 
 function thumb(id, r) {
   const img = imgOf(id);
-  return h('div', { class: 'thumb' }, img ? h('img', { src: img, alt: '' }) : (ICON[id] || (r?.custom ? '✋' : '✨')));
+  return h('div', { class: 'thumb' }, img ? h('img', { src: img, alt: '' }) : (ICON[id] || (r?.custom ? presetOf(S.custom.find((x) => x.id === id)?.tpl)?.icon || '🎬' : '✨')));
 }
 
 function check(id) {
@@ -131,7 +135,7 @@ function renderGrid() {
   const ids = c.id === 'custom' ? (S.custom || []).map((x) => x.id) : c.ids;
   const cards = [];
   if (c.id === 'custom') {
-    cards.push(h('div', { class: 'card add', onclick: (e) => openDetail('new', e.currentTarget) }, h('div', { class: 'thumb' }, '＋'), h('div', { class: 'name' }, '新增動作'), h('div', { class: 'sub' }, '錄下你的動作，配圖片和音效')));
+    cards.push(h('div', { class: 'card add', onclick: (e) => openDetail('new', e.currentTarget) }, h('div', { class: 'thumb' }, '＋'), h('div', { class: 'name' }, '新增特效'), h('div', { class: 'sub' }, '挑手勢 → 放圖片音效 → 完成')));
   }
   for (const id of ids) {
     const r = R(id); if (!r) continue;
@@ -142,6 +146,7 @@ function renderGrid() {
     card.onclick = () => openDetail(id, card);
     cards.push(card);
   }
+  if (c.id === 'custom') cards.push(h('div', { class: 'card add', onclick: pickPack }, h('div', { class: 'thumb' }, '📦'), h('div', { class: 'name' }, '匯入特效包'), h('div', { class: 'sub' }, '朋友給你的檔案，也可以直接拖進來')));
   cards.forEach((el, i) => { el.style.setProperty('--dir', dir); el.style.animationDelay = `${i * 40}ms`; });
   $('grid').replaceChildren(...cards);
 }
@@ -185,9 +190,21 @@ async function shrinkImage(file) {
   const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
   const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return toDataUrl(await c.convertToBlob({ type: file.type === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.9 }));
+  return toDataUrl(await c.convertToBlob({ type: file.type === 'image/jpeg' ? 'image/jpeg' : file.type === 'image/png' ? 'image/png' : 'image/webp', quality: 0.9 }));
 }
 const toDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+
+// 自訂特效：圖片、音效一起丟進來，自動分好
+async function assignFiles(id, files) {
+  const patch = {};
+  for (const file of files) {
+    if (file.type.startsWith('image/')) patch.image = await shrinkImage(file);
+    else if (file.type.startsWith('audio/')) { if (file.size > 5e6) { alert('音檔請小於 5MB'); continue; } patch.sound = await toDataUrl(file); }
+  }
+  if (!Object.keys(patch).length) { alert('請放圖片（png / jpg）或音檔（mp3 / wav）'); return; }
+  await save((s) => { s.reactions[id] = { ...s.reactions[id], ...patch }; });
+  if (openId === id) renderDetail();
+}
 
 function uploader(id, f) {
   const cur = S.reactions[id]?.[f.key];
@@ -213,7 +230,7 @@ function uploader(id, f) {
     cur ? h('button', { class: 'ghost', title: '移除', onclick: async () => { await save((s) => { s.reactions[id] = { ...s.reactions[id], [f.key]: null }; }); renderDetail(); } }, '✕') : null, inp);
   box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
   box.addEventListener('dragleave', () => box.classList.remove('over'));
-  box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); put(e.dataTransfer.files[0]); });
+  box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); if (R(id)?.custom) assignFiles(id, [...e.dataTransfer.files]); else put(e.dataTransfer.files[0]); });
   return h('div', { class: 'f' }, h('label', {}, f.label), box);
 }
 
@@ -279,10 +296,10 @@ function settingsFields(r) {
 
 function renderDetail() {
   const box = $('detail');
-  if (openId === 'new') return renderRecorder(box, null);
+  if (openId === 'new') return renderNew(box);
   const r = R(openId);
   if (!r) return closeDetail();
-  const cust = (S.custom || []).find((x) => x.id === r.id);
+  if (r.custom) return renderCustom(box, r);
   const n = splitName(r);
   const msg = h('div', { class: 'msg' });
   const acts = h('div', { class: 'acts' },
@@ -300,44 +317,124 @@ function renderDetail() {
     h('button', { class: 'back', onclick: closeDetail }, '‹ 返回'),
     suit ? h('div',{class:'hero'},check(r.id),thumb(r.id,r)) :
     h('div', { class: 'hero editable', title: '點一下編輯彈出圖片的大小與位置', onclick: (e) => { if (!e.target.closest('.chk')) openViewModal(r); } }, check(r.id), thumb(r.id, r), h('span', { class: 'edit-tag' }, '✎ 編輯大小')),
-    h('div', { class: 'ptitle' }, cust ? cust.name : n.action),
-    h('div', { class: 'psub' }, cust ? '自訂動作' : '→ ' + n.result),
+    h('div', { class: 'ptitle' }, n.action),
+    h('div', { class: 'psub' }, '→ ' + n.result),
     acts, suit ? armor.status : msg,
     suit ? h('div',{class:'psub'},'試鏡限定。起飛前建議先拍背景，讓雙腳入鏡。拍手兩下著裝，再拍兩下裝甲會自己飛走（要看得到雙手、也要拍出聲音；麥克風不能用時只看動作）。輕敲太陽穴開合面罩。叉腰展示，點頭亮眼，手掌張開朝鏡頭停一下會發射掌心炮，一直張著會連發，握拳或放下就停。雙手往兩側張開挺胸停一下會發射胸口砲。雙手打直往下、手腕微微張開停 0.7 秒＝起飛，飛走後再做一次同樣的動作才會飛回來（要能看到手肘和手腕）。') : null,
-    cust ? customFields(cust) : null,
     h('div', { class: 'sec' }, h('h4', {}, '設定'), ...settingsFields(r)));
   box.replaceChildren(panel);
   if(suit)$('hud').hidden=true;
   else showHud(r.id);
 }
 
-function customFields(cust) {
-  const id = cust.id;
-  const upd = (patch) => save((s) => { const c = s.custom.find((x) => x.id === id); Object.assign(c, patch); }).then(renderDetail);
-  const name = h('input', { type: 'text', value: cust.name || '', maxlength: '20' });
-  name.onchange = () => upd({ name: name.value.trim() || '自訂動作' });
-  const mode = cust.mode || 'popup';
-  const modes = h('div', { class: 'seg' }, ...CUSTOM_MODES.map((m) => h('button', { class: m.id === mode ? 'on' : '', title: m.hint, onclick: () => upd({ mode: m.id }) }, m.label)));
-  const side = mode !== 'fly' ? null : h('div', { class: 'f' }, h('label', {}, '從哪邊飛進來'),
-    h('div', { class: 'seg seg3' }, ...[['left', '左邊'], ['bottom', '下面'], ['right', '右邊']].map(([k, t]) => h('button', { class: (cust.side || 'right') === k ? 'on' : '', onclick: () => upd({ side: k }) }, t))));
-  const q = cust.quality ?? null;
-  return h('div', {},
-    h('div', { class: 'sec' }, h('h4', {}, '名稱'), name),
-    h('div', { class: 'sec' }, h('h4', {}, '呈現方式'), modes, side,
+// ---------- 自訂特效（0.23.0 改成三步：挑手勢 → 放圖片音效 → 選怎麼出現）----------
+function presetGrid(tpl, onPick, onRecord) {
+  return h('div', { class: 'gest' },
+    ...PRESETS.map((p) => h('button', { class: tpl?.preset === p.id ? 'on' : '', onclick: () => onPick(p) }, h('b', {}, p.icon), p.label)),
+    h('button', { class: 'wide' + (tpl && !tpl.preset ? ' on' : ''), onclick: onRecord }, '🎥 ', tpl && !tpl.preset ? '重新錄我的動作' : '都不是，錄自己的動作（約 15 秒）'));
+}
+
+function renderNew(box) {
+  $('hud').hidden = true;
+  const make = async (p) => {
+    const id = newCustomId();
+    await save((s) => {
+      s.custom ||= [];
+      s.custom.push({ id, name: p.label, tpl: presetTpl(p.id), mode: 'popup', size: 0.6, durationMs: 2200, side: 'right', quality: null, warn: [] });
+      s.reactions[id] = { enabled: true, threshold: 0.5, image: null, sound: null };
+      delete s.catStash?.custom; // 整類關著的話，新增就當作要打開
+    });
+    openId = id; renderDetail(); renderSaveBar();
+  };
+  box.replaceChildren(h('div', { class: 'panel' },
+    h('button', { class: 'back', onclick: closeDetail }, '‹ 返回'),
+    h('div', { class: 'ptitle' }, '做什麼動作時觸發？'),
+    h('div', { class: 'psub' }, '點一個手勢就好，不用錄。下一步再放圖片和音效。'),
+    presetGrid(null, make, () => renderRecorder(box, null))));
+}
+
+function renderCustom(box, r) {
+  const id = r.id, cust = S.custom.find((x) => x.id === id), c = C(id);
+  const upd = (patch) => save((s) => { const x = s.custom.find((y) => y.id === id); if (x) Object.assign(x, patch); }).then(() => { if (openId === id) renderDetail(); });
+  const setR = (patch) => save((s) => { s.reactions[id] = { ...s.reactions[id], ...patch }; }).then(() => { if (openId === id) renderDetail(); });
+  const f = (key) => r.settings.find((x) => x.key === key);
+  const seg = (cls, opts, cur, on) => h('div', { class: 'seg ' + cls }, ...opts.map(([v, t, hint]) => h('button', { class: v === cur ? 'on' : '', title: hint, onclick: () => on(v) }, t)));
+  const name = h('input', { type: 'text', value: cust.name || '', maxlength: '20', 'aria-label': '特效名稱' });
+  name.onchange = () => upd({ name: name.value.trim() || '自訂特效' });
+  const mode = cust.mode || 'popup', preset = presetOf(cust.tpl);
+  const both = h('input', { type: 'file', accept: 'image/*,audio/*', multiple: true, style: 'display:none' });
+  both.onchange = () => both.files.length && assignFiles(id, [...both.files]);
+  const thr = c.threshold ?? 0.5, level = [0.35, 0.5, 0.7].reduce((a, b) => (Math.abs(b - thr) < Math.abs(a - thr) ? b : a));
+  const recorder2 = () => renderRecorder(box, cust);
+  const panel = h('div', { class: 'panel' },
+    h('button', { class: 'back', onclick: closeDetail }, '‹ 返回'),
+    h('div', { class: 'hero editable', title: c.image ? '點一下調整圖片' : '點一下選圖片', onclick: (e) => { if (e.target.closest('.chk')) return; if (c.image && mode === 'popup') openViewModal(r); else both.click(); } },
+      check(id), thumb(id, r), h('span', { class: 'edit-tag' }, !c.image ? '＋ 放圖片' : mode === 'popup' ? '✎ 編輯大小' : '換圖片')),
+    h('div', { style: 'margin-top:12px' }, name),
+    h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => engine()?.fire(id) }, '▶ 試播一次'),
+      h('button', { class: 'ghost', onclick: () => sharePack([id], cust.name) }, '📦 分享給朋友')),
+    h('div', { class: 'sec' }, h('h4', {}, '1. 圖片和音效'),
+      c.image && c.sound ? null : h('div', { class: 'psub' }, '把圖片和音檔一起拖進這裡，會自動分好。'),
+      uploader(id, f('image')),
+      c.image && mode === 'popup' ? h('button', { class: 'ghost', onclick: () => openViewModal(r) }, '✎ 調整圖片大小與位置') : null,
+      uploader(id, f('sound')), both),
+    h('div', { class: 'sec' }, h('h4', {}, '2. 怎麼出現'),
+      seg('', CUSTOM_MODES.map((m) => [m.id, m.label, m.hint]), mode, (v) => upd({ mode: v })),
+      mode !== 'fly' ? null : h('div', { class: 'f' }, h('label', {}, '從哪邊飛進來'), seg('seg3', [['left', '左邊'], ['bottom', '下面'], ['right', '右邊']], cust.side || 'right', (v) => upd({ side: v }))),
       mode === 'popup' || mode === 'full' ? null : rangeField('圖片大小', cust.size ?? 0.6, { min: 0.2, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + '%', onchange: (v) => upd({ size: v }) }),
       rangeField('顯示多久', (cust.durationMs ?? 2200) / 1000, { min: 1, max: 8, step: 0.5, fmt: (v) => Number(v).toFixed(1) + ' 秒', onchange: (v) => upd({ durationMs: v * 1000 }) })),
-    h('div', { class: 'sec' }, h('h4', {}, '動作'),
-      q != null ? h('div', { class: 'psub' }, `辨識清楚度（跟平常的差別）`, h('div', { class: 'qbar' }, h('i', { style: `width:${Math.round(q * 100)}%` }))) : null,
-      h('div', { class: 'psub', style: 'margin-top:6px' }, '用到：' + (cust.tpl?.uses || []).map((k) => ({ hands: `手（${cust.tpl.handCount} 隻）`, face: '表情', pose: '身體姿勢' }[k])).join('、')),
+    h('div', { class: 'sec' }, h('h4', {}, '3. 觸發動作'),
+      presetGrid(cust.tpl, (p) => upd({ tpl: presetTpl(p.id), quality: null, warn: [], ...(PRESETS.some((x) => x.label === cust.name) ? { name: p.label } : {}) }), recorder2),
+      preset?.note ? h('div', { class: 'warn' }, preset.note) : null,
+      cust.quality != null ? h('div', { class: 'psub', style: 'margin-top:8px' }, '辨識清楚度（跟平常的差別）', h('div', { class: 'qbar' }, h('i', { style: `width:${Math.round(cust.quality * 100)}%` }))) : null,
       ...(cust.warn || []).map((w) => h('div', { class: 'warn' }, w)),
-      h('div', { class: 'acts' },
-        h('button', { class: 'ghost', onclick: () => renderRecorder($('detail'), cust) }, '重新錄製'),
-        h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`刪除「${cust.name}」？`)) return;
-          await save((s) => { s.custom = s.custom.filter((x) => x.id !== id); delete s.reactions[id]; });
-          closeDetail();
-        } }, '刪除'))));
+      h('div', { class: 'f' }, h('label', {}, '多容易觸發'), seg('seg3', [[0.35, '容易', '比個大概就觸發，可能誤觸'], [0.5, '剛好'], [0.7, '嚴格', '要比得很標準才觸發']], level, (v) => setR({ threshold: v })))),
+    h('div', { class: 'acts' }, h('button', { class: 'danger', onclick: async () => {
+      if (!confirm(`刪除「${cust.name}」？`)) return;
+      await save((s) => { s.custom = s.custom.filter((x) => x.id !== id); delete s.reactions[id]; });
+      closeDetail();
+    } }, '刪除這個特效')));
+  panel.addEventListener('drop', (e) => {
+    const fs = [...(e.dataTransfer?.files || [])];
+    if (e.defaultPrevented || !fs.length || fs.some(isPack)) return;
+    e.preventDefault(); assignFiles(id, fs);
+  });
+  box.replaceChildren(panel);
+  showHud(id);
 }
+
+// ---------- 特效包：匯出／匯入（0.23.0）----------
+const isPack = (f) => /\.json$/i.test(f.name) || f.type === 'application/json';
+function download(data, name) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), download: name.replace(/[\\/:*?"<>|]/g, '') });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const sharePack = (ids, name) => { download(makePack(S, ids), `特效包 ${name}.json`); flashSaved('已下載特效包，把檔案傳給朋友就能匯入'); };
+async function importPack(file) {
+  try {
+    if (file.size > 200e6) throw new Error('檔案太大');
+    let data; try { data = JSON.parse(await file.text()); } catch { throw new Error('這不是 Reaction Cam 的特效包'); }
+    const items = readPack(data);
+    let ids = [];
+    await save((s) => { ids = addItems(s, items); });
+    if (openId) closeDetail();
+    catIdx = 3; renderCats(); renderSaveBar();
+    flashSaved(ids.length ? `已加入 ${ids.length} 個特效` : '這些特效你都有了');
+  } catch (e) { alert('匯入失敗：' + (e.message || e)); }
+}
+function pickPack() {
+  const inp = h('input', { type: 'file', accept: '.json,application/json' });
+  inp.onchange = () => inp.files[0] && importPack(inp.files[0]);
+  inp.click();
+}
+// 檔案拖到頁面任何地方：特效包就匯入；其他的至少不要讓瀏覽器跳走
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  const f = [...(e.dataTransfer?.files || [])].find(isPack);
+  if (f) importPack(f);
+});
 
 // 畫面下方的分數條（這個動作現在幾分、門檻在哪）
 let hudTimer = null;
@@ -439,7 +536,7 @@ function renderRecorder(box, cust) {
       const done = rec && !rec.cancelled;
       stopRecording(true);
       go.disabled = false;
-      if (done && openId !== 'new') { document.body.className = 'cat-custom'; renderDetail(); }
+      if (done && openId !== 'new') { renderSaveBar(); document.body.className = 'cat-custom'; renderDetail(); }
     }
   };
   box.replaceChildren(h('div', { class: 'panel' },
@@ -553,23 +650,33 @@ setInterval(pillUpdate, 200);
 const hasStuff = (s) => (s.custom || []).length > 0 || Object.values(s.reactions || {}).some((c) => c.image || c.sound);
 async function renderSaveBar() {
   const bar = $('savebar');
-  if (!folder.supported()) { bar.replaceChildren(); return; }
+  const mine = (S.custom || []).length;
+  const backup = !mine ? null : h('button', { class: 'ghost', onclick: () => sharePack(null, '我的全部自訂') }, '全部匯出');
+  const show = (text, ...btns) => bar.replaceChildren(h('span', {}, text), ...btns.filter(Boolean));
+  if (!folder.supported()) return mine ? show('💾 特效只存在這個瀏覽器裡，匯出一份比較保險。', backup) : bar.replaceChildren();
   const st = await folder.folderStatus();
   const pick = async () => {
     try {
       const hd = await folder.linkFolder();
       const old = await folder.readBackup(hd);
-      if (old && (!hasStuff(S) || confirm(`這個資料夾裡有 ${old.savedAt ? old.savedAt.slice(0, 10) + ' 的' : ''}存檔。要用它取代現在的設定嗎？\n（按「取消」＝保留現在的，之後改存到這個資料夾）`))) {
-        await chrome.storage.local.set({ [STORAGE_KEY]: mergeSettings(old.settings) });
-        S = mergeSettings(old.settings); await refreshShown(); renderCats(); flashSaved('已從存檔資料夾找回');
-      } else await save(() => {});
+      // 資料夾裡有舊存檔：現在是空的就整份拿回來，不是空的就把缺的補進來（不會蓋掉任何一邊）
+      await restore(old);
     } catch (e) { if (e.name !== 'AbortError') alert('沒辦法使用這個資料夾：' + (e.message || e)); }
     renderSaveBar();
   };
-  if (st.state === 'ok') bar.replaceChildren(h('span', {}, `💾 自動存檔到資料夾「${st.name}」`), h('button', { class: 'ghost', onclick: pick }, '換資料夾'));
-  else if (st.state === 'ask') bar.replaceChildren(h('span', {}, `💾 存檔資料夾「${st.name}」需要你再允許一次`), h('button', { class: 'primary', onclick: async () => { if (await folder.allowAgain()) await save(() => {}); renderSaveBar(); } }, '允許'));
-  else if (!hasStuff(S)) bar.replaceChildren(h('span', {}, '重新安裝過嗎？'), h('button', { class: 'primary', onclick: pick }, '從存檔資料夾找回素材'), h('span', { class: 'sub' }, '或選一個資料夾開始自動存檔'));
-  else bar.replaceChildren(h('span', {}, '💾 圖片、音效、自訂動作只存在瀏覽器裡，移除擴充就會不見。'), h('button', { class: 'primary', onclick: pick }, '選一個資料夾自動存檔'));
+  if (st.state === 'ok') show(`💾 自動備份中：「${st.name}」資料夾`, h('button', { class: 'ghost', onclick: pick }, '換資料夾'), backup);
+  else if (st.state === 'ask') show(`💾 備份暫停了，「${st.name}」資料夾要再允許一次`, h('button', { class: 'primary', onclick: async () => { if (await folder.allowAgain()) await restore(await folder.readBackup(await folder.folderHandle())); renderSaveBar(); } }, '繼續備份'), backup);
+  else if (!hasStuff(S)) show('重新安裝過，東西不見了嗎？', h('button', { class: 'primary', onclick: pick }, '從備份資料夾找回'));
+  else show('⚠️ 還沒備份：移除擴充或清除瀏覽資料，特效就會不見。', h('button', { class: 'primary', onclick: pick }, '選資料夾自動備份'), backup);
+}
+// 把存檔併回來再存一次。old 是 null 就只是存檔。
+async function restore(old) {
+  let n = 0; const empty = !hasStuff(S);
+  await save((s) => {
+    if (!old) return;
+    if (empty) { const o = mergeSettings(old.settings); n = 1; Object.assign(s, o); } else n = mergeBackup(s, old.settings);
+  });
+  if (n) { if (!openId) renderCats(); flashSaved('已從備份資料夾找回'); }
 }
 
 // ---------- 攝影機 ----------
@@ -658,11 +765,15 @@ chrome.storage.local.get(STORAGE_KEY, async (res) => {
   renderCats();
   renderSaveBar();
   // 設定頁或 Meet 面板改過的東西，開試鏡頁時也同步寫進存檔資料夾
-  if ((await folder.folderStatus()).state === 'ok') folder.scheduleWrite(S);
+  if ((await folder.folderStatus()).state === 'ok') {
+    // 瀏覽器裡是空的、資料夾裡有 → 自動找回，不要拿空的蓋掉備份
+    const old = hasStuff(S) ? null : await folder.readBackup(await folder.folderHandle());
+    if (old && hasStuff(old.settings)) { await restore(old); renderSaveBar(); } else folder.scheduleWrite(S);
+  }
 });
 chrome.storage.onChanged.addListener(async (ch, area) => {
   if (area !== 'local' || !ch[STORAGE_KEY]) return;
-  if (selfSave > 0) { selfSave--; return; }
+  if (isMine(ch[STORAGE_KEY].newValue)) return;
   S = mergeSettings(ch[STORAGE_KEY].newValue);
   setMirror(!!S.mirror); showVolume(S.sfxVolume ?? 1); showBrightness(S.previewBrightness ?? 1.15);
   await refreshShown();

@@ -8,6 +8,14 @@ export const STORAGE_KEY = 'rcSettings';
 export const HOLD_BASE_MS = 250;
 export const holdScale = (settings) => (settings?.holdMs ?? HOLD_BASE_MS) / HOLD_BASE_MS;
 
+// 誰寫的（0.23.0）：每個頁面寫入時蓋上自己的章，onChanged 收到自己的就略過，別人的一定要拿來用。
+// 以前用計數器（selfSave++）：內容沒變時 Chrome 不會通知 → 計數器對不上 → 漏接別頁的更新，
+// 設定頁之後一存檔就用舊資料把剛錄好的自訂動作蓋掉。
+const PAGE = Math.random().toString(36).slice(2);
+let stampN = 0;
+export const stamp = (s) => { s._by = PAGE; s._n = ++stampN; return s; };
+export const isMine = (s) => s?._by === PAGE;
+
 export function defaultSettings() {
   const s = {
     enabled: true,      // 總開關

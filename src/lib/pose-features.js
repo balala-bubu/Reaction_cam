@@ -101,6 +101,11 @@ function groupDists(tpl, f) {
   return out;
 }
 
+// 手的門檻另外放在 tpl.handsRange（0.23.0）。以前掛在 tpl.hands 這個陣列的屬性上，chrome.storage／JSON 存檔時會丟掉
+// → 擴充版用手的自訂動作存檔後分數變 NaN、永遠不觸發。門檻已經丟掉的舊模板用一般值補。
+const HANDS_FALLBACK = { near: 0.24, far: 0.48 };
+export const handsRange = (tpl) => tpl.handsRange || (Number.isFinite(tpl.hands?.near) && Number.isFinite(tpl.hands?.far) ? { near: tpl.hands.near, far: tpl.hands.far } : HANDS_FALLBACK);
+
 const ramp = (v, fail, pass) => Math.max(0, Math.min(1, (v - fail) / (pass - fail)));
 
 // 比對：回傳 0～1 分數（每一組都要像，取最低）＋說明文字
@@ -108,7 +113,7 @@ export function match(tpl, f) {
   const d = groupDists(tpl, f);
   let score = 1; const txt = [];
   for (const k of Object.keys(d)) {
-    const g = tpl[k];
+    const g = k === 'hands' ? handsRange(tpl) : tpl[k];
     const s = d[k] === Infinity ? 0 : ramp(d[k], g.far, g.near);
     score = Math.min(score, s);
     txt.push(`${{ hands: '手', face: '臉', pose: '身體' }[k]} ${s.toFixed(2)}`);
@@ -170,6 +175,7 @@ export function buildTemplate(act, base) {
   // 平常亂動時有沒有誤觸：用模板直接比一次
   const falseHits = base.filter((f) => match(tpl, f).score >= 0.5).length;
   if (falseHits > base.length * 0.1 || sep < 1.3) warn.push('這個動作跟你平常的樣子很像，可能會誤觸；可以把靈敏度門檻調高，或換一個更明顯的動作');
+  if (tpl.hands) { tpl.handsRange = handsRange(tpl); tpl.hands = [...tpl.hands]; }
   tpl.handCount = tpl.hands?.length || 0;
   tpl.uses = ['hands', 'face', 'pose'].filter((k) => tpl[k]);
   return { tpl, warn, quality: Math.min(1, sep / 3) };

@@ -79,6 +79,7 @@ window.addEventListener('message', (ev) => {
       const p = ev.data.patch || {};
       if (p.reactions) for (const id of Object.keys(p.reactions)) s.reactions[id] = { ...s.reactions[id], ...p.reactions[id] };
       for (const k of Object.keys(p)) if (k !== 'reactions') s[k] = p[k];
+      delete s._by; // 不是設定頁寫的 → 每個頁面都要更新
       chrome.storage.local.set({ [STORAGE_KEY]: s });
     });
   }
