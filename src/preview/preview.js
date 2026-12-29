@@ -9,6 +9,7 @@ import { mountSkeleton } from './skeleton.js';
 import { mountRecorder } from './recorder.js';
 import reactions from '../reactions/index.js';
 import { STORAGE_KEY, mergeSettings, stamp, isMine } from '../lib/settings.js';
+import { importImage } from '../lib/animated-image.js';
 import { withBundled } from '../lib/bundled.js';
 import { h } from '../lib/dom.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
@@ -185,23 +186,17 @@ function closeDetail() {
 }
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openId) closeDetail(); });
 
-async function shrinkImage(file) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
-  const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return toDataUrl(await c.convertToBlob({ type: file.type === 'image/jpeg' ? 'image/jpeg' : file.type === 'image/png' ? 'image/png' : 'image/webp', quality: 0.9 }));
-}
 const toDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 
 // 自訂特效：圖片、音效一起丟進來，自動分好
 async function assignFiles(id, files) {
   const patch = {};
+  let tooBig = false;
   for (const file of files) {
-    if (file.type.startsWith('image/')) patch.image = await shrinkImage(file);
-    else if (file.type.startsWith('audio/')) { if (file.size > 5e6) { alert('音檔請小於 5MB'); continue; } patch.sound = await toDataUrl(file); }
+    if (file.type.startsWith('image/')) { const d = await importImage(file); if (d) patch.image = d; else tooBig = true; }
+    else if (file.type.startsWith('audio/')) { if (file.size > 5e6) { alert('音檔請小於 5MB'); tooBig = true; continue; } patch.sound = await toDataUrl(file); }
   }
-  if (!Object.keys(patch).length) { alert('請放圖片（png / jpg）或音檔（mp3 / wav）'); return; }
+  if (!Object.keys(patch).length) { if (!tooBig) alert('請放圖片（png / jpg / gif）或音檔（mp3 / wav）'); return; }
   await save((s) => { s.reactions[id] = { ...s.reactions[id], ...patch }; });
   if (openId === id) renderDetail();
 }
@@ -215,7 +210,8 @@ function uploader(id, f) {
     if (!file) return;
     if (!file.type.startsWith(f.type + '/')) { alert(f.type === 'image' ? '請選圖片檔' : '請選音檔（mp3 / wav）'); return; }
     if (f.type === 'audio' && file.size > 5e6) { alert('音檔請小於 5MB'); return; }
-    const data = f.type === 'image' ? await shrinkImage(file) : await toDataUrl(file);
+    const data = f.type === 'image' ? await importImage(file) : await toDataUrl(file);
+    if (!data) return;
     await save((s) => { s.reactions[id] = { ...s.reactions[id], [f.key]: data }; });
     renderDetail();
   };

@@ -5,7 +5,7 @@ import reactions from '../reactions/index.js';
 import { detectors } from '../detectors/index.js';
 import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
-import { dataUrlToBlob } from '../lib/data-url.js';
+import { loadImageAsset, frameOf } from '../lib/animated-image.js';
 import { Scene } from './scene.js';
 import { makeCustomReaction } from '../lib/custom.js';
 import { HOLD_BASE_MS, holdScale } from '../lib/settings.js';
@@ -122,7 +122,7 @@ export class Engine {
       const fields = r.settings || [];
       for (const f of fields) {
         const v = c[f.key];
-        if (f.type === 'image') a[f.key] = v ? await this._load(v, () => loadImage(v)) : null;
+        if (f.type === 'image') a[f.key] = v ? await this._load(v, () => loadImageAsset(v)) : null;
         if (f.type === 'audio') a[f.key] = v ? await this._load(v, () => this.mixer.decode(v)).catch(() => null) : null;
       }
     }
@@ -364,7 +364,7 @@ export class Engine {
       const view = r.effect.image ? this.cfg(r.id)[r.effect.image + 'View'] : null; // 設定頁調的顯示範圍
       try {
         fx.draw(ctx, w, h, now - a.start, { ...(r.effect.params || {}), view, soundMs: a.soundMs || 0 },
-          { image: r.effect.image ? assets[r.effect.image] : null, frame: this.lastFrame, anchors: this.lastFrame?.anchors, scene: this.scene, state: a.state, phase: a.phase, live: a.live, now,
+          { image: r.effect.image ? frameOf(assets[r.effect.image], now - a.start, a.start) : null, frame: this.lastFrame, anchors: this.lastFrame?.anchors, scene: this.scene, state: a.state, phase: a.phase, live: a.live, now,
             sfx: (key, fb) => this._sfx(r, key, fb) });
       } catch (e) {
         // 特效出錯不能拖垮攝影機：記下來、結束這個效果
@@ -415,9 +415,4 @@ export class Engine {
       this.teaching = false;
     }
   }
-}
-
-async function loadImage(dataUrl) {
-  const blob = dataUrlToBlob(dataUrl);
-  return await createImageBitmap(blob);
 }

@@ -282,3 +282,7 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 特效包 `lib/pack.js`：makePack／readPack（別人給的檔案，逐欄檢查）／addItems／mergeBackup。匯入鈕或把 .json 拖到頁面任何地方；備份檔也能匯入。
 - 存檔資料夾：選到有舊存檔的資料夾＝合併（不再問要蓋哪邊）；開頁時瀏覽器是空的就自動找回，不會拿空的蓋掉備份；少了特效時先留 `reaction-cam-存檔-上一份.json`。測試可以用 `navigator.storage.getDirectory()` 的子資料夾頂替 showDirectoryPicker。
 - 第一次安裝自動開試鏡頁（background.js）。測試 `node test/custom-pack.test.mjs`。
+
+## 0.24.0：GIF／WebP 會動
+- `src/lib/animated-image.js`：上傳用 `importImage()`（會動的保留原檔、上限 5MB，其他縮圖），載入用 `loadImageAsset()`，用 WebCodecs ImageDecoder 邊播邊解（最多留三格，不一次全解，省記憶體）。引擎 render 用 `frameOf()` 換成當下那一格，**效果程式不用改**，拿到的一樣是 ImageBitmap。沒有 ImageDecoder 的瀏覽器退回第一格。
+- 測試 `python3 test/gif_test.py dist-test`（真的 Chromium＋擴充：上傳、播放、重播、靜態圖）。

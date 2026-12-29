@@ -2,6 +2,7 @@
 // 設定頁（popup.js）有自己的一份同樣的做法；存的格式一樣：reactions[id][圖片欄位 + 'View'] = {fit, zoom, x, y}
 import { h } from './dom.js';
 import { layoutImage, DEFAULT_VIEW } from '../effects/image-layout.js';
+import { loadImageAsset, frameOf } from './animated-image.js';
 import { effects } from '../effects/index.js';
 
 // opts: { imgSrc, initial（已存的 view）, onCommit(view), playSound() }
@@ -13,6 +14,8 @@ export function viewEditor(r, opts) {
   const g = cv.getContext('2d');
   const img = new Image();
   img.src = opts.imgSrc;
+  let anim = null; // 預覽時 GIF 也會動
+  loadImageAsset(opts.imgSrc).then((a) => { anim = a; }).catch(() => {});
   const draw = () => {
     g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
     if (!img.width) return;
@@ -55,7 +58,7 @@ export function viewEditor(r, opts) {
     const frame = (now) => {
       const t = now - t0;
       fakeCamera(g, W, H);
-      if (t < dur) { fx.draw(g, W, H, t, params, { image: img }); requestAnimationFrame(frame); } else draw();
+      if (t < dur) { fx.draw(g, W, H, t, params, { image: frameOf(anim, t, t0) || img }); requestAnimationFrame(frame); } else draw();
     };
     requestAnimationFrame(frame);
   } }, '▶ 預覽彈出效果');

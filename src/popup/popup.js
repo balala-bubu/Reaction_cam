@@ -4,6 +4,7 @@ import { STORAGE_KEY, mergeSettings, holdScale, stamp, isMine } from '../lib/set
 import { layoutImage, DEFAULT_VIEW } from '../effects/image-layout.js';
 import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
+import { importImage, loadImageAsset, frameOf } from '../lib/animated-image.js';
 import { withBundled, findBundledFile } from '../lib/bundled.js';
 
 // 素材資料夾裡找到的檔案（只拿來顯示，不寫進儲存空間）
@@ -120,16 +121,6 @@ function renderGlobal() {
   g.append(el('label', { class: 'row' }, el('span', { text: '動作維持時間倍率' }), hold, holdTxt));
 }
 
-async function shrinkImage(file) {
-  // 太大的圖先縮到最長邊 1280，存起來比較快
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
-  const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await c.convertToBlob({ type: file.type === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.9 });
-  return await toDataUrl(blob);
-}
-
 const toDataUrl = (blob) => new Promise((res, rej) => {
   const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob);
 });
@@ -173,7 +164,9 @@ function field(r, f) {
     file.onchange = async () => {
       const fl = file.files[0]; if (!fl) return;
       if (f.type === 'audio' && fl.size > 5e6) { alert('音檔請小於 5MB'); return; }
-      c[f.key] = f.type === 'image' ? await shrinkImage(fl) : await toDataUrl(fl);
+      const data = f.type === 'image' ? await importImage(fl) : await toDataUrl(fl);
+      if (!data) return;
+      c[f.key] = data;
       await save(); render();
     };
     wrap.append(el('div', { class: 'row' }, file, c[f.key] ? clear : null));
@@ -191,8 +184,9 @@ async function assignFiles(r, files) {
     const file = [...files].find((x) => x.type.startsWith(type + '/'));
     if (!f || !file) continue;
     if (type === 'audio' && file.size > 5e6) { alert('音檔請小於 5MB'); continue; }
-    c[f.key] = type === 'image' ? await shrinkImage(file) : await toDataUrl(file);
     n++;
+    const data = type === 'image' ? await importImage(file) : await toDataUrl(file);
+    if (data) c[f.key] = data;
   }
   if (!n) { alert('沒找到圖片或音檔，請選 png / jpg / gif / mp3 / wav'); return; }
   await save(); render();
@@ -225,6 +219,8 @@ function viewEditor(r, f) {
   const g = cv.getContext('2d');
   const img = new Image();
   img.src = src(r, f.key);
+  let anim = null; // 預覽時 GIF 也會動
+  loadImageAsset(img.src).then((a) => { anim = a; }).catch(() => {});
   const draw = () => {
     g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
     if (!img.width) return;
@@ -265,7 +261,7 @@ function viewEditor(r, f) {
     const frame = (now) => {
       const t = now - t0;
       fakeCamera(g, W, H);
-      if (t < dur) { fx.draw(g, W, H, t, params, { image: img }); requestAnimationFrame(frame); }
+      if (t < dur) { fx.draw(g, W, H, t, params, { image: frameOf(anim, t, t0) || img }); requestAnimationFrame(frame); }
       else draw();
     };
     requestAnimationFrame(frame);
