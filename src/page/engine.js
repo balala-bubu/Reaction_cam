@@ -7,6 +7,7 @@ import { effects } from '../effects/index.js';
 import { builtinSounds } from '../effects/sounds.js';
 import { loadImageAsset, frameOf } from '../lib/animated-image.js';
 import { Scene } from './scene.js';
+import { Board } from './board.js';
 import { makeCustomReaction } from '../lib/custom.js';
 import { HOLD_BASE_MS, holdScale } from '../lib/settings.js';
 
@@ -26,6 +27,7 @@ export class Engine {
     this.tracking = new Tracking3D();
     this.previewAxes = false;
     this.lastFrame = null;
+    this.board = new Board(mixer, (m) => this.errors.push(m)); // 0.25.0 效果器：按鈕觸發，獨立一層
     this.scene = new Scene(); // 人像遮罩＋背景（響指消失用）
     this.listeners = new Set(); // 0.12.0：每次偵測完通知（試鏡頁錄自訂動作用）
     this.force = null;          // 0.12.0：錄製時強制跑手部＋身體模型
@@ -113,6 +115,7 @@ export class Engine {
     this.mixer.setMonitorVolume(s.monitorVolume ?? 0.6);
     this.mixer.sfxVolume = s.sfxVolume ?? 1;
     this.mixer.sendToMeeting = s.mixAudio !== false;
+    this.board.setFiles(s.boardFiles);
     this.syncListen();
     // 消失中的反應被關掉 → 直接回來
     this.active = this.active.filter((a) => this.cfg(a.st.r.id).enabled !== false);
@@ -357,6 +360,9 @@ export class Engine {
     return this.active.length > 0;
   }
 
+  // 這一幀要不要畫：手勢反應或效果器任何一個有東西
+  needsDraw(now) { const a = this.hasActive(now); return this.board.on(now) || a; }
+
   render(ctx, w, h, now) {
     for (const a of this.active) {
       const r = a.st.r, fx = effects[r.effect.type];
@@ -373,6 +379,7 @@ export class Engine {
         this.active = this.active.filter((x) => x !== a);
       }
     }
+    this.board.render(ctx, w, h, now, this.lastFrame);
   }
 
   recalibrate() { for (const st of this.states) st.det.reset?.(); }

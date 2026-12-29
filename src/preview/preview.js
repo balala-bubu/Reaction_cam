@@ -11,7 +11,9 @@ import reactions from '../reactions/index.js';
 import { STORAGE_KEY, mergeSettings, stamp, isMine } from '../lib/settings.js';
 import { importImage } from '../lib/animated-image.js';
 import { withBundled } from '../lib/bundled.js';
-import { h } from '../lib/dom.js';
+import { h, css } from '../lib/dom.js';
+import { CATS, ICON, splitName, catIsOff, toggleCat } from '../lib/categories.js';
+import { boardUI, BOARD_CSS } from '../page/board-ui.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
 import { CUSTOM_MODES, makeCustomReaction, newCustomId } from '../lib/custom.js';
 import { extract, buildTemplate, match } from '../lib/pose-features.js';
@@ -27,18 +29,7 @@ const app = () => window.__reactionCamApps?.[EXT_ID];
 const engine = () => app()?.engine;
 
 // ---------- 類別 ----------
-const CATS = [
-  { id: 'meme', sub: '動作', name: '迷因', ids: ['rock-eyebrow', 'shocked-hands', 'monkey-point', 'ear-listen', 'shaka-cat', 'cinema-hands', 'laugh-up', 'me-shocked', 'punch-scream', 'hands-head-calm', 'hands-overlap'] },
-  { id: 'fx', sub: '動作', name: '特效', ids: ['kamehameha', 'death-ball', 'spirit-bomb', 'mjolnir', 'fireworks', 'gear-third', 'spider-web', 'finger-gun', 'claws', 'bubble', 'finger-frame', 'mark-o', 'mark-x'] },
-  { id: 'person', sub: '人物', name: '特效', ids: ['armor', 'snap-vanish', 'teleport-vanish', 'aurora-gate', 'head-bonk', 'shadow-clone'] },
-  { id: 'custom', sub: '我的', name: '自訂', ids: [] },
-];
-// 新增的內建反應沒寫進上面的話，放到「動作特效」
-for (const r of reactions) if (!CATS.some((c) => c.ids.includes(r.id))) CATS[1].ids.push(r.id);
-const ICON = { armor: '🦾', 'rock-eyebrow': '🤨', 'shocked-hands': '😱', 'monkey-point': '🐒', 'ear-listen': '👂', 'shaka-cat': '🤙', 'cinema-hands': '🎬', 'laugh-up': '😂', 'me-shocked': '🫵', 'punch-scream': '🙀', 'hands-head-calm': '😌', 'hands-overlap': '🙌',
-  kamehameha: '⚡', 'death-ball': '🔮', 'spirit-bomb': '🌟', mjolnir: '🔨', fireworks: '🎆', 'gear-third': '👊', 'spider-web': '🕸️', 'finger-gun': '💥', claws: '🗡️', bubble: '🫧', 'finger-frame': '🖼️', 'mark-o': '⭕', 'mark-x': '❌',
-  'snap-vanish': '🫰', 'teleport-vanish': '✨', 'aurora-gate': '🌌', 'head-bonk': '🔨', 'shadow-clone': '👥' };
-
+// 分類、圖示在 lib/categories.js（跟 Meet 控制台共用）
 let S = null;          // 目前設定（chrome.storage）
 let shown = null;      // 補上素材資料夾之後（顯示縮圖用）
 let catIdx = 0, dir = 1;
@@ -54,7 +45,6 @@ const armorCard = {
 const allReactions = () => [armorCard, ...reactions, ...(S?.custom || []).map(makeCustomReaction)];
 const R = (id) => allReactions().find((r) => r.id === id);
 const C = (id) => S.reactions[id] || (S.reactions[id] = { enabled: true });
-const splitName = (r) => { const [a, b] = r.name.split('→').map((x) => x.trim()); return { action: a, result: b || '' }; };
 
 // ---------- 存檔 ----------
 let saveQ = Promise.resolve(); // 一次存一筆：連點時不會互相蓋掉
@@ -92,30 +82,16 @@ function renderCats() {
   updateCatSwitch();
 }
 
-// ---------- 類別總開關（0.18.3）----------
-// 關閉＝把這類每個反應的勾選存進 settings.catStash[類別]、全部關掉；打開＝照存的還原。
-const catIds = (c) => (c.id === 'custom' ? (S.custom || []).map((x) => x.id) : c.ids);
-const catIsOff = (c) => !!S.catStash?.[c.id];
+// ---------- 類別總開關（0.18.3，邏輯在 lib/categories.js）----------
 function updateCatSwitch() {
-  const c = CATS[catIdx], off = catIsOff(c), b = $('catsw');
+  const c = CATS[catIdx], off = catIsOff(S, c), b = $('catsw');
   b.setAttribute('aria-checked', String(!off));
   b.lastElementChild.textContent = off ? `${c.sub}${c.name}：已關閉（點一下還原）` : `${c.sub}${c.name}：開啟中`;
   $('grid').classList.toggle('cat-off', off);
 }
 $('catsw').onclick = async () => {
-  const c = CATS[catIdx], ids = catIds(c);
-  await save((s) => {
-    s.catStash = { ...(s.catStash || {}) };
-    const st = s.catStash[c.id];
-    if (st) {
-      for (const id of ids) if (id in st) s.reactions[id] = { ...s.reactions[id], enabled: st[id] };
-      delete s.catStash[c.id];
-    } else {
-      const saved = {};
-      for (const id of ids) { saved[id] = s.reactions[id]?.enabled !== false; s.reactions[id] = { ...s.reactions[id], enabled: false }; }
-      s.catStash[c.id] = saved;
-    }
-  });
+  const c = CATS[catIdx];
+  await save((s) => toggleCat(s, c));
   renderGrid(); updateCatSwitch();
 };
 
@@ -127,12 +103,21 @@ function thumb(id, r) {
 function check(id) {
   const on = C(id).enabled !== false;
   const b = h('button', { class: 'chk' + (on ? '' : ' off'), title: on ? '已開啟（點一下關掉）' : '已關閉（點一下開啟）', 'aria-label': '開關' }, '✓');
-  b.onclick = (e) => { e.stopPropagation(); if (catIsOff(CATS[catIdx])) { flashSaved('這一類目前整個關閉，請先打開類別開關'); return; } const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }); };
+  b.onclick = (e) => { e.stopPropagation(); if (catIsOff(S, CATS[catIdx])) { flashSaved('這一類目前整個關閉，請先打開類別開關'); return; } const v = C(id).enabled === false; b.classList.toggle('off', !v); b.closest('.card')?.classList.toggle('off', !v); save((s) => { s.reactions[id] = { ...s.reactions[id], enabled: v }; }); };
   return b;
 }
 
+// 效果器（0.25.0）：跟 Meet 控制台同一份按鈕
+document.head.append(css(BOARD_CSS));
+const board = boardUI(() => engine()?.board, (kind) => {
+  if (kind === 'sound' || engine()?.pipelines.length) return true;
+  flashSaved('先開鏡頭才看得到特效'); return false;
+});
+
 function renderGrid() {
   const c = CATS[catIdx];
+  $('grid').classList.toggle('is-board', c.id === 'board');
+  if (c.id === 'board') { board.update(); $('grid').replaceChildren(board.el); return; }
   const ids = c.id === 'custom' ? (S.custom || []).map((x) => x.id) : c.ids;
   const cards = [];
   if (c.id === 'custom') {
@@ -560,6 +545,7 @@ function pillUpdate() {
   pill.className = 'pill ' + cls;
   pill.lastChild.textContent = text;
   if (!$('pop').hidden) popFill();
+  if (CATS[catIdx].id === 'board') board.update();
   // 有反應觸發 → 對應的卡片亮一下
   for (const st of e?.states || []) {
     if (st._seen === undefined) st._seen = st.fired;

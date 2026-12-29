@@ -286,3 +286,10 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 ## 0.24.0：GIF／WebP 會動
 - `src/lib/animated-image.js`：上傳用 `importImage()`（會動的保留原檔、上限 5MB，其他縮圖），載入用 `loadImageAsset()`，用 WebCodecs ImageDecoder 邊播邊解（最多留三格，不一次全解，省記憶體）。引擎 render 用 `frameOf()` 換成當下那一格，**效果程式不用改**，拿到的一樣是 ImageBitmap。沒有 ImageDecoder 的瀏覽器退回第一格。
 - 測試 `python3 test/gif_test.py dist-test`（真的 Chromium＋擴充：上傳、播放、重播、靜態圖）。
+
+## 0.25.0：Meet 控制台（小圓鈕）＋效果器
+- `src/page/dock.js`：Meet 畫面旁的小圓鈕（可拖，位置存 `settings.dockPos`），外觀照試鏡頁。勾勾＝手勢開關、點卡片＝`engine.fire()` 直接播；持續型效果（`continuous`）要跟著手，只能開關，點了顯示怎麼比。試鏡頁（data-rc-no-debug）不顯示。`showDock` 可關；除錯面板 `showDebug` 新安裝預設關，從控制台「進階面板」開。
+- 分類、圖示、類別總開關抽到 `src/lib/categories.js`，試鏡頁和控制台共用。**新反應要放哪一類、用什麼圖示改這裡。**
+- 效果器 `src/board/`（index.js 清單、shots.js 特效、filters.js 濾鏡、sounds.js 合成音）＋ `src/page/board.js`（引擎裡獨立一層 `engine.board`，不佔 active、可以疊）＋ `src/page/board-ui.js`（按鈕，控制台與試鏡頁共用）。管線改看 `engine.needsDraw()`。素材檔走 `settings.boardFiles`（withBundled 補上，不寫進 storage）。
+- 濾鏡只用 canvas 內建 filter／混色，不逐點算。做輪廓時邊緣要先用自己墊底，不然畫面最外圈會有一條線。
+- 測試 `node test/board.test.mjs`。**待使用者在真的 Meet 實測：圓鈕位置、靜音提示、濾鏡一直開著的流暢度。**

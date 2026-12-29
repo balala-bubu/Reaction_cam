@@ -3,6 +3,7 @@
 // 優先順序：設定頁上傳的 > 素材資料夾的。素材資料夾的內容永遠不寫進 chrome.storage，
 // 所以就算儲存空間被清掉（換 ID、移除重裝），只要資料夾還在，圖片就還在。
 import reactions from '../reactions/index.js';
+import { SOUNDS } from '../board/index.js';
 
 // 大小寫都接受（Mac 拍的照片常常是 .JPG、.PNG）
 const lowerUpper = (a) => a.flatMap((e) => [e, e.toUpperCase()]);
@@ -82,5 +83,8 @@ export async function withBundled(settings) {
     }
     out.reactions[r.id] = c;
   }));
+  // 效果器的音效（掌聲.mp3 …）：只放在 boardFiles 給頁面用，不寫進儲存空間
+  out.boardFiles = {};
+  await Promise.all(SOUNDS.map(async (s) => { const d = await findBundled({ id: 'board-' + s.id, asset: s.asset }, { key: 'sound', type: 'audio' }); if (d) out.boardFiles[s.id] = d; }));
   return out;
 }

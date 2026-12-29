@@ -4,6 +4,7 @@ import { AudioMixer } from './audio-mixer.js';
 import { Engine } from './engine.js';
 import { wrapVideoTrack } from './video-pipeline.js';
 import { mountDebugPanel } from './debug-panel.js';
+import { mountDock } from './dock.js';
 import { EXT_ID, VERSION, msg } from '../lib/ext-id.js';
 import { showConflictBanner } from './conflict-banner.js';
 
@@ -22,11 +23,14 @@ import { showConflictBanner } from './conflict-banner.js';
   // 選用功能（面板）：出錯也不能影響核心
   let panel = { sync() {} };
   try { panel = mountDebugPanel(app); app.panel = panel; } catch (e) { console.warn('[reaction-cam] 面板載入失敗', e); }
+  let dock = { sync() {} };
+  try { dock = mountDock(app); app.dock = dock; } catch (e) { console.warn('[reaction-cam] 控制台載入失敗', e); }
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || ev.data?.type !== msg('rc-settings')) return;
     app.settings = ev.data.settings;
     engine.applySettings(app.settings).catch((e) => console.warn('[reaction-cam] 素材載入失敗', e));
     try { panel.sync(app.settings); } catch (e) { console.warn('[reaction-cam] 面板顯示失敗', e); }
+    try { dock.sync(app.settings); } catch (e) { console.warn('[reaction-cam] 控制台顯示失敗', e); }
   });
   window.postMessage({ type: msg('rc-want-settings') }, location.origin);
 

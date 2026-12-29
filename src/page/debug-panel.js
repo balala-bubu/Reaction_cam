@@ -180,7 +180,7 @@ export function mountDebugPanel(app) {
   }, true);
 
   return {
-    toggle() { setVisible(!visible, false); },
+    toggle(save = false) { setVisible(!visible, save); },
     sync(settings) {
       // 試鏡頁（data-rc-no-debug）預設不顯示，要用狀態膠囊裡的「進階面板」打開
       const want = (!!settings.showDebug && document.body?.dataset.rcNoDebug === undefined) || document.body?.dataset.rcForceDebug !== undefined;

@@ -22,7 +22,8 @@ export function defaultSettings() {
     detectionWidth: 'auto', // 固定寬度或自動調整
     handCadence: 'auto',
     previewSkeleton: false,
-    showDebug: true,    // Meet 畫面右上角的除錯面板（只有你看得到）
+    showDock: true,     // 0.25.0 Meet 畫面旁的小圓鈕控制台（只有你看得到）
+    showDebug: false,   // Meet 畫面右上角的除錯面板（只有你看得到；0.25.0 起預設關，從控制台的「進階面板」打開）
     mixAudio: true,     // 把音效混進麥克風，讓會議裡的人也聽到
     sfxVolume: 1,       // 0.12.5 音效總音量（別人聽到的、自己聽到的都會跟著變；1 = 原本大小）
     mirror: false,      // 0.12.5 試鏡頁畫面鏡像顯示（只改顯示，傳出去的畫面不變）

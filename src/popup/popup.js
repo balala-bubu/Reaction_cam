@@ -92,6 +92,7 @@ function renderGlobal() {
   if (IN_TAB) g.append(backupRow());
   g.append(el('div', { class: 'row' }, el('button', { text: '🎥 開啟試鏡頁（設定反應、錄自訂動作）', onclick: () => chrome.tabs.create({ url: chrome.runtime.getURL('preview.html') }) })));
   g.append(toggle('啟用', 'enabled'));
+  g.append(toggle('在 Meet 顯示控制台（小圓鈕）', 'showDock'));
   g.append(toggle('在 Meet 顯示除錯面板', 'showDebug'));
   g.append(toggle('音效送進會議（其他人聽得到）', 'mixAudio'));
   g.append(toggle('試鏡頁畫面鏡像顯示（只改顯示，別人看到的不變）', 'mirror'));

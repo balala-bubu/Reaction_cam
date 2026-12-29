@@ -7,6 +7,7 @@ body.cat-meme{--bg:#FFF4D6;--tint:#FFC93C}
 body.cat-fx{--bg:#EEF4FF;--tint:#9DBEFF}
 body.cat-person{--bg:#FFEAE6;--tint:#FF9B8C}
 body.cat-custom{--bg:#F0F1F6;--tint:#C3C7D6}
+body.cat-board{--bg:#E4F7EC;--tint:#7FD3A2}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;color:var(--ink);background-color:var(--page);
   background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:26px 26px;
@@ -258,3 +259,7 @@ body.cat-custom .home-col{display:flex;flex-direction:column}
 body.cat-custom .home-col .grid{order:2;width:100%}
 body.cat-custom .savebar{margin:0 auto 22px;padding:8px 14px;background:#fff;border:1px solid var(--line);border-radius:14px}
 body.cat-custom .savebar:empty{display:none}
+
+/* 效果器（0.25.0）：按鈕樣式在 page/board-ui.js */
+.grid.is-board{display:block}
+body.cat-board .catsw{display:none}

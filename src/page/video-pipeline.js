@@ -33,7 +33,7 @@ function fastPipeline(track, { detector, engine }) {
       if (engine.enabled) detector.maybeSend(frame, w, h, engine.needsHands(), engine.needsSeg(), engine.needsPose(), engine.settings, !!engine.force?.hands);
       const now = performance.now();
       if (engine.enabled) engine.observe(frame, w, h, now); // 背景學習（響指消失用；沒用到時直接跳過）
-      if (!engine.enabled || !engine.hasActive(now)) {
+      if (!engine.enabled || !engine.needsDraw(now)) {
         controller.enqueue(frame); // 沒特效就原封不動送出去，最省電
         return;
       }
@@ -83,7 +83,7 @@ function compatPipeline(track, { detector, engine }) {
       if (engine.enabled) {
         detector.maybeSend(canvas, w, h, engine.needsHands(), engine.needsSeg(), engine.needsPose(), engine.settings, !!engine.force?.hands);
         engine.observe(canvas, w, h, now);
-        if (engine.hasActive(now)) { engine.render(ctx, w, h, now); stats.drawn++; }
+        if (engine.needsDraw(now)) { engine.render(ctx, w, h, now); stats.drawn++; }
       }
     }
     schedule();

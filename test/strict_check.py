@@ -18,7 +18,7 @@ with sync_playwright() as p:
     time.sleep(25)
     st = pg.evaluate("""() => { const a = window.__reactionCam; return { hooked: !!a, version: a && a.version, det: a && a.detector.status, stage: a && a.detector.stage,
       frames: a ? a.engine.pipelines.map(p => p.frames) : null, face: !!(a && a.engine.lastFrame && a.engine.lastFrame.face),
-      panel: !!document.getElementById('reaction-cam-debug'), toggles: (() => { const h = document.getElementById('reaction-cam-debug'); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll('input.on').length : -1; })(), mic: a && a.mixer ? { wrapped: a.mixer.wrapped, listen: a.mixer.listenClicks, raw: a.mixer.rawState } : null, test: window.testState && (window.testState.error || window.testState.ready) }; }""")
+      panel: !!document.getElementById('reaction-cam-dock'), toggles: (() => { const h = document.getElementById('reaction-cam-dock'); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll('.chk').length : -1; })(), mic: a && a.mixer ? { wrapped: a.mixer.wrapped, listen: a.mixer.listenClicks, raw: a.mixer.rawState } : null, test: window.testState && (window.testState.error || window.testState.ready) }; }""")
     print(st)
     print('\n'.join(l for l in logs if 'reaction-cam' in l or 'PAGEERROR' in l or 'Trusted' in l or 'Refused' in l)[:2000])
     ctx.close()
