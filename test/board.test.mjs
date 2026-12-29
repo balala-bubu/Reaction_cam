@@ -1,7 +1,7 @@
 // 效果器與類別開關（0.25.0）：node test/board.test.mjs
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-const res = await build({ stdin: { contents: `export { Board } from './src/page/board.js'; export * from './src/lib/categories.js'; export { SOUNDS, SHOTS, FILTERS } from './src/board/index.js'; export { boardSounds } from './src/board/sounds.js'; export { builtinSounds } from './src/effects/sounds.js'; export { defaultSettings } from './src/lib/settings.js'; export { default as reactions } from './src/reactions/index.js';`, resolveDir: '.', loader: 'js' }, bundle: true, format: 'esm', write: false, platform: 'node', logLevel: 'error' });
+const res = await build({ stdin: { contents: `export { Board } from './src/page/board.js'; export * from './src/lib/categories.js'; export { mergeSettings } from './src/lib/settings.js'; export { mergeBackup } from './src/lib/pack.js'; export { makeQuick, MAX_FAVS } from './src/page/quick.js'; export { SOUNDS, SHOTS, FILTERS, COMBOS } from './src/board/index.js'; export { boardSounds } from './src/board/sounds.js'; export { builtinSounds } from './src/effects/sounds.js'; export { defaultSettings } from './src/lib/settings.js'; export { default as reactions } from './src/reactions/index.js';`, resolveDir: '.', loader: 'js' }, bundle: true, format: 'esm', write: false, platform: 'node', logLevel: 'error' });
 const M = await import('data:text/javascript;base64,' + Buffer.from(res.outputFiles[0].text).toString('base64'));
 
 // 每個按鈕都有東西可放；合成音沒有壞值、不爆音
@@ -35,4 +35,28 @@ M.toggleCat(s, fx); s = JSON.parse(JSON.stringify(s));
 assert(M.catIsOff(s, fx) && fx.ids.every((id) => s.reactions[id].enabled === false));
 M.toggleCat(s, fx);
 assert(!M.catIsOff(s, fx) && s.reactions.fireworks.enabled === false && s.reactions.kamehameha.enabled === true);
+
+// 組合鍵：每個零件都存在；一起放、晚一點的照時間、全部停止會取消還沒放的
+const refs = new Set([...M.SOUNDS.map((x) => 's:' + x.id), ...M.SHOTS.map((x) => 'x:' + x.id), ...M.FILTERS.map((x) => 'f:' + x.id)]);
+for (const c of M.COMBOS) for (const p of c.parts) assert(refs.has(p.ref), c.id + ' ' + p.ref);
+b.combo({ id: 't', parts: [{ ref: 's:applause' }, { ref: 'f:vhs' }, { ref: 'x:snow', at: 30 }] });
+await new Promise((r) => setTimeout(r, 5));
+assert(b.isOn('c:t') && b.isOn('s:applause') && b.isOn('f:vhs') && !b.isOn('x:snow'));
+await new Promise((r) => setTimeout(r, 60)); assert(b.isOn('x:snow'));
+b.combo({ id: 't', parts: [{ ref: 'f:vhs' }, { ref: 'x:quake', at: 30 }] }); assert(b.isOn('f:vhs')); // 已經開著的濾鏡不會被關掉
+b.stopAll(); await new Promise((r) => setTimeout(r, 60)); assert(!b.busy() && !b.isOn('x:quake'));
+
+// 我的最愛：預設的都存在、最多 6 個、刪掉的東西自動跳過、存檔過一次 JSON
+let cfg = M.mergeSettings(JSON.parse(JSON.stringify(M.defaultSettings()))), said = '';
+const eng = { states: M.reactions.map((r) => ({ r })), active: [], board: b, settings: cfg, fire: () => true };
+const q = M.makeQuick({ engine: () => eng, ready: () => true, say: (x) => { said = x; }, store: { get: () => cfg, set: (p) => { cfg = M.mergeSettings(JSON.parse(JSON.stringify({ ...cfg, ...p }))); } } });
+assert.equal(q.favs().length, cfg.favs.length);
+q.toggleFav('x:snow'); assert(!q.isFav('x:snow') && said.includes('最多'));
+q.toggleFav('c:award'); q.toggleFav('x:snow'); assert(q.isFav('x:snow') && q.favs().length === M.MAX_FAVS);
+cfg.favs = ['r:kamehameha', 'c:沒有了', 's:right']; assert.deepEqual(q.favs(), ['s:right']); // 要用手比的不能放
+assert(q.run('s:right') && !q.run('c:沒有了'));
+const old = { combos: [{ id: 'my-1', name: 'a', icon: 'b', parts: [{ ref: 's:right' }] }] };
+assert.equal(M.mergeBackup(cfg, old), 1); assert.equal(M.mergeBackup(cfg, old), 0);
+assert.deepEqual(M.mergeSettings({ favs: 'x', combos: [null, { id: 'a' }] }).combos, []);
+b.stopAll();
 console.log('board ok');

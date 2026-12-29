@@ -14,6 +14,7 @@ import { withBundled } from '../lib/bundled.js';
 import { h, css } from '../lib/dom.js';
 import { CATS, ICON, splitName, catIsOff, toggleCat } from '../lib/categories.js';
 import { boardUI, BOARD_CSS } from '../page/board-ui.js';
+import { makeQuick, QUICK_CSS } from '../page/quick.js';
 import { EXT_ID, VERSION } from '../lib/ext-id.js';
 import { CUSTOM_MODES, makeCustomReaction, newCustomId } from '../lib/custom.js';
 import { extract, buildTemplate, match } from '../lib/pose-features.js';
@@ -108,16 +109,21 @@ function check(id) {
 }
 
 // 效果器（0.25.0）：跟 Meet 控制台同一份按鈕
-document.head.append(css(BOARD_CSS));
-const board = boardUI(() => engine()?.board, (kind) => {
-  if (kind === 'sound' || engine()?.pipelines.length) return true;
-  flashSaved('先開鏡頭才看得到特效'); return false;
+document.head.append(css(QUICK_CSS + BOARD_CSS));
+const quick = makeQuick({
+  engine, say: (t) => flashSaved(t),
+  ready: (kind) => { if (kind === 'sound' || engine()?.pipelines.length) return true; flashSaved('先開鏡頭才看得到特效'); return false; },
+  store: { get: () => S || {}, set: (patch) => { Object.assign(S, patch); favBar.update(); save((s) => Object.assign(s, patch)).then(() => { favBar.update(); board.update(); }); } },
 });
+const favBar = quick.bar();
+const board = boardUI(() => engine()?.board, quick);
+const boardBox = h('div', {}, h('div', { class: 'favbox' }, h('h5', {}, '我的最愛', h('small', {}, '在 Meet 滑到小圓鈕就出現，也可以按 Alt+1～6（Mac 是 ⌥1～6）')), favBar.el), board.el);
+quick.hotkeys(() => !!S && !openId);
 
 function renderGrid() {
   const c = CATS[catIdx];
   $('grid').classList.toggle('is-board', c.id === 'board');
-  if (c.id === 'board') { board.update(); $('grid').replaceChildren(board.el); return; }
+  if (c.id === 'board') { favBar.update(); board.update(); $('grid').replaceChildren(boardBox); return; }
   const ids = c.id === 'custom' ? (S.custom || []).map((x) => x.id) : c.ids;
   const cards = [];
   if (c.id === 'custom') {
@@ -545,7 +551,7 @@ function pillUpdate() {
   pill.className = 'pill ' + cls;
   pill.lastChild.textContent = text;
   if (!$('pop').hidden) popFill();
-  if (CATS[catIdx].id === 'board') board.update();
+  if (CATS[catIdx].id === 'board') { favBar.update(); board.update(); }
   // 有反應觸發 → 對應的卡片亮一下
   for (const st of e?.states || []) {
     if (st._seen === undefined) st._seen = st.fired;
@@ -629,7 +635,7 @@ document.addEventListener('click', (ev) => { if (!$('pop').hidden && !$('pop').c
 setInterval(pillUpdate, 200);
 
 // ---------- 存檔資料夾 ----------
-const hasStuff = (s) => (s.custom || []).length > 0 || Object.values(s.reactions || {}).some((c) => c.image || c.sound);
+const hasStuff = (s) => (s.custom || []).length > 0 || (s.combos || []).length > 0 || Object.values(s.reactions || {}).some((c) => c.image || c.sound);
 async function renderSaveBar() {
   const bar = $('savebar');
   const mine = (S.custom || []).length;

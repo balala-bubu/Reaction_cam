@@ -98,5 +98,8 @@ export function mergeBackup(s, old) {
     const cur = s.reactions[id]; if (!cur || !r) continue;
     for (const [k, v] of Object.entries(r)) if (typeof v === 'string' && v.startsWith('data:') && !cur[k]) { cur[k] = v; if (r[k + 'View']) cur[k + 'View'] = r[k + 'View']; n++; }
   }
+  // 自己組的組合鍵（0.26.0）
+  const combos = new Set((s.combos || []).map((c) => c.id));
+  for (const c of Array.isArray(old.combos) ? old.combos : []) if (c?.id && Array.isArray(c.parts) && !combos.has(c.id)) { s.combos = [...(s.combos || []), c]; n++; }
   return n;
 }

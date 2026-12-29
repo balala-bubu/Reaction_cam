@@ -293,3 +293,8 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 效果器 `src/board/`（index.js 清單、shots.js 特效、filters.js 濾鏡、sounds.js 合成音）＋ `src/page/board.js`（引擎裡獨立一層 `engine.board`，不佔 active、可以疊）＋ `src/page/board-ui.js`（按鈕，控制台與試鏡頁共用）。管線改看 `engine.needsDraw()`。素材檔走 `settings.boardFiles`（withBundled 補上，不寫進 storage）。
 - 濾鏡只用 canvas 內建 filter／混色，不逐點算。做輪廓時邊緣要先用自己墊底，不然畫面最外圈會有一條線。
 - 測試 `node test/board.test.mjs`。**待使用者在真的 Meet 實測：圓鈕位置、靜音提示、濾鏡一直開著的流暢度。**
+
+## 0.26.0：我的最愛、快捷鍵、組合鍵
+- `src/page/quick.js`（控制台和試鏡頁共用）：每個能按的東西有代號 r:／s:／x:／f:／c:。`settings.favs`＝代號清單（順序＝Alt+1～6，看 ev.code，capture 搶在 Meet 前面；帶 Shift 的不處理）；找不到或要用手比的自動跳過。滑到小圓鈕出現最愛列（`.strip`），面板沒開時的提示用 `.toast`。
+- 組合鍵 `{id, icon, name, parts:[{ref, at}]}`：內建在 `src/board/index.js` COMBOS，自己組的在 `settings.combos`（備份合併 pack.js mergeBackup 也會補）；`board.combo()` 用計時器放晚一點的零件，stopAll 會取消。**換掉「鼓聲滾動」的聲音檔時，「揭曉」撒彩帶的時間點（2680ms）不會跟著變。**
+- 測試都在 `test/board.test.mjs`。

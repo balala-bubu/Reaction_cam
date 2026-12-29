@@ -31,6 +31,8 @@ export function defaultSettings() {
     monitorVolume: 0.6, // 自己喇叭聽到的音效音量（0 = 只給別人聽）
     holdMs: HOLD_BASE_MS,
     reactions: { armor: { enabled:true, body:116, head:110 } },
+    favs: ['c:award', 'c:hero', 'c:reveal', 's:rimshot', 'c:cold', 'r:rock-eyebrow'], // 0.26.0 我的最愛（page/quick.js 的代號），順序＝Alt+1～6
+    combos: [],         // 0.26.0 自己組的組合鍵 [{ id, icon, name, parts: [{ ref, at }] }]
     custom: [],         // 0.12.0 自訂動作（lib/custom.js）
   };
   for (const r of reactions) {
@@ -47,6 +49,9 @@ export function mergeSettings(saved) {
   const out = { ...d, ...saved, reactions: { ...d.reactions } };
   for (const id of Object.keys(d.reactions)) out.reactions[id] = { ...d.reactions[id], ...(saved.reactions?.[id] || {}) };
   // 自訂動作的設定（圖片、音效、門檻）也要留著
+  for (const k of ['favs', 'combos']) if (!Array.isArray(out[k])) out[k] = d[k];
+  out.favs = out.favs.filter((x) => typeof x === 'string');
+  out.combos = out.combos.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.parts) && c.parts.every((p) => typeof p?.ref === 'string'));
   out.custom = Array.isArray(saved.custom) ? saved.custom : [];
   for (const c of out.custom) out.reactions[c.id] = { enabled: true, threshold: 0.5, image: null, sound: null, ...(saved.reactions?.[c.id] || {}) };
   return out;

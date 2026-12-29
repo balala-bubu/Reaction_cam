@@ -263,3 +263,5 @@ body.cat-custom .savebar:empty{display:none}
 /* 效果器（0.25.0）：按鈕樣式在 page/board-ui.js */
 .grid.is-board{display:block}
 body.cat-board .catsw{display:none}
+.favbox{max-width:480px;margin:0 0 18px;text-align:left}
+.favbox h5{margin:0 0 8px;font-size:13px;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.favbox small{font-weight:400;font-size:12px;color:var(--muted)}

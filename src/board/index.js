@@ -30,3 +30,11 @@ export const FILTERS = [
   { id: 'pixel', icon: '👾', name: '像素' },
   { id: 'dream', icon: '🌸', name: '夢幻柔光' },
 ].map((x) => ({ ...x, draw: filters[x.id] }));
+// 內建組合鍵（0.26.0）：parts 一起放，at＝晚幾毫秒。使用者自己組的存在 settings.combos，格式一樣。
+export const COMBOS = [
+  { id: 'award', icon: '🏆', name: '頒獎', parts: [{ ref: 's:applause' }, { ref: 'x:confetti' }] },
+  { id: 'hero', icon: '🌟', name: '主角登場', parts: [{ ref: 's:fanfare' }, { ref: 'x:spotlight' }] },
+  { id: 'reveal', icon: '🎁', name: '揭曉', parts: [{ ref: 's:drumroll' }, { ref: 'x:spotlight' }, { ref: 'x:confetti', at: 2680 }] }, // 鼓聲最後那一下在 2.68 秒
+  { id: 'cold', icon: '🥶', name: '好冷', parts: [{ ref: 's:cricket' }, { ref: 'x:snow' }] },
+  { id: 'shock', icon: '😱', name: '震驚', parts: [{ ref: 'x:speedlines' }, { ref: 'x:quake', at: 90 }] },
+];

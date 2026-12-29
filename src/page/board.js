@@ -12,6 +12,7 @@ export class Board {
     this.playing = new Map(); // 音效 id → 音源
     this.files = {};       // 素材資料夾的音效（dataURL）
     this._buf = new Map();
+    this.combos = new Map(); // 正在放的組合鍵 id → { timers, until }
   }
 
   // ---- 音效：按一下播、播放中再按停止 ----
@@ -58,7 +59,39 @@ export class Board {
     this.filter = !def || this.filter?.def === def ? null : { def, start: performance.now(), state: {} };
   }
 
-  stopAll() { for (const id of [...this.playing.keys()]) this.stopSound(id); this.shots = []; this.filter = null; }
+  // ---- 組合鍵：好幾個一起放（at＝晚幾毫秒）；再按一次＝重來。濾鏡是「打開」，不會把已經開著的關掉 ----
+  combo(def) {
+    if (!def) return false;
+    this._stopCombo(def.id);
+    const play = ({ ref }) => {
+      const k = ref[0], id = ref.slice(2);
+      if (k === 's') { this.stopSound(id); this.sound(id); }
+      else if (k === 'x') this.shot(id);
+      else if (k === 'f' && this.filter?.def.id !== id) this.setFilter(id);
+    };
+    let ms = 1500;
+    const timers = [];
+    for (const p of def.parts || []) {
+      const at = p.at || 0;
+      ms = Math.max(ms, at + (SHOTS.find((x) => 'x:' + x.id === p.ref)?.ms || 0));
+      if (at) timers.push(setTimeout(() => play(p), at)); else play(p);
+    }
+    this.combos.set(def.id, { timers, until: performance.now() + ms });
+    return true;
+  }
+  _stopCombo(id) { for (const t of this.combos.get(id)?.timers || []) clearTimeout(t); this.combos.delete(id); }
+
+  // 按鈕要不要亮：ref 見 quick.js
+  isOn(ref) {
+    const id = ref.slice(2);
+    if (ref[0] === 's') return this.playing.has(id);
+    if (ref[0] === 'x') return this.shots.some((s) => s.def.id === id);
+    if (ref[0] === 'f') return this.filter?.def.id === id;
+    return (this.combos.get(id)?.until || 0) > performance.now();
+  }
+  busy() { return this.playing.size > 0 || this.shots.length > 0 || !!this.filter || [...this.combos.values()].some((c) => c.until > performance.now()); }
+
+  stopAll() { for (const id of [...this.combos.keys()]) this._stopCombo(id); for (const id of [...this.playing.keys()]) this.stopSound(id); this.shots = []; this.filter = null; }
 
   on(now) {
     if (this.shots.length) this.shots = this.shots.filter((x) => now - x.start < x.def.ms);

@@ -2,10 +2,10 @@
 // 外觀跟試鏡頁一致（分類、卡片、勾勾、類別開關），設定也是同一份：這裡改，試鏡頁和設定頁跟著變。
 import { h, css } from '../lib/dom.js';
 import { msg } from '../lib/ext-id.js';
-import { effects } from '../effects/index.js';
 import { CATS, ICON, splitName, catIsOff, toggleCat } from '../lib/categories.js';
 import { presetOf } from '../lib/preset-gestures.js';
 import { boardUI, BOARD_CSS } from './board-ui.js';
+import { makeQuick, playable, shortName, QUICK_CSS } from './quick.js';
 
 const DOCK_CSS = `
 :host{all:initial}
@@ -46,6 +46,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tag.go{background:var(--main)}
 .name{display:block;margin-top:5px;font-size:13px;font-weight:600;line-height:1.3}
 .how{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:var(--muted)}
+.card .star{position:absolute;z-index:1;top:6px;right:6px;width:24px;height:24px;line-height:24px;border-radius:50%;background:rgba(255,255,255,.88)}
+.top{padding:0 14px 8px}
 .card.off .thumb,.card.off .name{opacity:.5}
 .chk{position:absolute;z-index:1;top:-7px;left:-6px;width:28px;height:28px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--main);color:#fff;font-size:13px;font-weight:700;line-height:1}
 .chk.off{background:#C9C7BE}
@@ -56,19 +58,21 @@ button{font:inherit;color:inherit;cursor:pointer}
 .foot label{display:flex;align-items:center;gap:6px;flex:1;min-width:0;white-space:nowrap}.foot input{flex:1;min-width:0;accent-color:var(--main)}
 .foot .mini{border:1px solid var(--line);background:#fff;border-radius:9px;padding:4px 8px;font-size:12px;white-space:nowrap;flex:none}
 .foot .mini:hover{background:#EEF4FF}
+/* 滑到圓鈕上就出現的最愛列 */
+.strip{position:fixed;width:340px;max-width:calc(100vw - 100px);padding:7px;border-radius:16px;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.strip[hidden],.toast[hidden]{display:none}
+.toast{position:fixed;max-width:260px;padding:8px 12px;border-radius:12px;background:#23263A;color:#fff;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.fab.hit{animation:hit .45s ease-out}
+@keyframes hit{0%{box-shadow:0 0 0 0 rgba(47,123,255,.8)}100%{box-shadow:0 0 0 16px rgba(47,123,255,0)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 const NS = 'http://www.w3.org/2000/svg';
 const circle = (cx, cy, r, fill) => { const c = document.createElementNS(NS, 'circle'); for (const [k, v] of Object.entries({ cx, cy, r, fill })) c.setAttribute(k, v); return c; };
 function lens() { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 100 100'); s.append(circle(50, 50, 31, '#23263A'), circle(50, 50, 17, '#5B6DFF'), circle(39, 39, 8, '#fff'), circle(61, 62, 3.5, '#fff')); return s; }
 
-// 要跟著手的（持續型）按鈕代替不了手：只能開關，點卡片顯示怎麼比
-const playable = (r) => !effects[r.effect.type]?.continuous;
-const shortName = (t) => t.split(/[（／＋]/)[0].trim();
-
 export function mountDock(app) {
   const e = app.engine;
-  let host = null, rootEl, fab, dock, grid, body, note, sw, titleS, titleN, dots, master, vol, board, timer = null, open = false, cat = 0, pos = null, noteUntil = 0;
+  let host = null, rootEl, fab, dock, grid, body, note, sw, titleS, titleN, dots, master, vol, board, quick, topBar, strip, stripBar, toast, toastT = 0, hideT = 0, offKeys = null, timer = null, open = false, cat = 0, pos = null, noteUntil = 0;
   const S = () => e.settings;
   const post = (patch) => window.postMessage({ type: msg('rc-save-settings'), patch }, location.origin);
   const apply = () => e.applySettings(S()).catch(() => {});
@@ -83,7 +87,11 @@ export function mountDock(app) {
     dots = CATS.map((c, i) => h('button', { type: 'button', title: c.sub + c.name, 'aria-label': c.sub + c.name, onclick: () => go(i) }, h('i')));
     sw = h('button', { class: 'sw catsw', type: 'button', role: 'switch', onclick: flipCat }, h('i'), h('span'));
     grid = h('div', { class: 'grid' });
-    board = boardUI(() => e.board, (kind) => ready(kind));
+    quick = makeQuick({ engine: () => e, ready, say, store: { get: S, set: (patch) => { Object.assign(S(), patch); post(patch); refresh(); } } });
+    topBar = quick.bar(); stripBar = quick.bar(false);
+    strip = h('div', { class: 'strip', hidden: true }, stripBar.el);
+    toast = h('div', { class: 'toast', role: 'status', hidden: true });
+    board = boardUI(() => e.board, quick);
     note = h('div', { class: 'note', role: 'status', hidden: true });
     body = h('div', { class: 'body' }, grid, board.el);
     master = h('button', { class: 'sw', type: 'button', role: 'switch', title: '全部特效的總開關', onclick: () => { S().enabled = S().enabled === false; apply(); post({ enabled: S().enabled }); render(); } }, h('i'), '啟用');
@@ -98,12 +106,17 @@ export function mountDock(app) {
     const adv = h('button', { class: 'mini', type: 'button', title: '顯示／隱藏分數與偵測狀態（Alt+Shift+R）', onclick: () => app.panel?.toggle(true) }, '進階面板');
     dock = h('div', { class: 'dock', role: 'dialog', 'aria-label': 'Reaction Cam 控制台', hidden: true },
       h('div', { class: 'cats' }, h('button', { class: 'arrow', type: 'button', 'aria-label': '上一個類別', onclick: () => go(cat - 1) }, '‹'), h('div', { class: 'title' }, titleS, titleN), h('button', { class: 'arrow', type: 'button', 'aria-label': '下一個類別', onclick: () => go(cat + 1) }, '›')),
-      h('div', { class: 'dots' }, dots), sw, note, body,
+      h('div', { class: 'dots' }, dots), h('div', { class: 'top' }, topBar.el), sw, note, body,
       h('div', { class: 'foot' }, master, h('label', {}, '音量', vol), plate, adv));
-    rootEl = h('div', { class: 'root' }, dock, fab);
+    rootEl = h('div', { class: 'root' }, dock, strip, toast, fab);
+    // 滑鼠移到圓鈕（或用鍵盤停在上面）→ 最愛列出來；離開半秒後收起來
+    const show = () => { clearTimeout(hideT); if (open || fab.dataset.dragging || !quick.favs().length) return; stripBar.update(); strip.hidden = false; place(); };
+    const hide = () => { clearTimeout(hideT); hideT = setTimeout(() => { strip.hidden = true; }, 500); };
+    for (const el of [fab, strip]) { el.addEventListener('pointerenter', show); el.addEventListener('pointerleave', hide); el.addEventListener('focusin', (ev) => { if (ev.target.matches(':focus-visible')) show(); }); el.addEventListener('focusout', hide); }
+    offKeys = quick.hotkeys(() => !!host, (ok) => { if (ok) { fab.classList.remove('hit'); void fab.offsetWidth; fab.classList.add('hit'); } tick(); });
     // 在控制台裡打字、按方向鍵不要觸發 Meet 的快捷鍵
     for (const t of ['keydown', 'keyup', 'keypress']) rootEl.addEventListener(t, (ev) => { if (t === 'keydown' && ev.key === 'Escape' && open) { setOpen(false); fab.focus(); } if (!ev.altKey && !ev.metaKey && !ev.ctrlKey) ev.stopPropagation(); });
-    sh.append(css(DOCK_CSS + BOARD_CSS), rootEl);
+    sh.append(css(DOCK_CSS + QUICK_CSS + BOARD_CSS), rootEl);
     drag();
     document.documentElement.appendChild(host);
     window.addEventListener('resize', place);
@@ -116,6 +129,9 @@ export function mountDock(app) {
     const W = innerWidth, H = innerHeight, p = pos || { x: 0, y: 0.5 };
     const x = 14 + p.x * Math.max(0, W - 80), y = 14 + p.y * Math.max(0, H - 80);
     fab.style.left = x + 'px'; fab.style.top = y + 'px';
+    const right = x + 26 < W / 2, beside = (el) => { const w = el.offsetWidth, hh = el.offsetHeight; el.style.left = (right ? x + 60 : Math.max(12, x - w - 8)) + 'px'; el.style.top = Math.max(12, Math.min(H - hh - 12, y + 26 - hh / 2)) + 'px'; };
+    if (!strip.hidden) beside(strip);
+    if (!toast.hidden) beside(toast);
     if (!open) return;
     const w = dock.offsetWidth, hh = dock.offsetHeight;
     dock.style.left = Math.max(12, Math.min(W - w - 12, x + 26 < W / 2 ? x + 62 : x - w - 10)) + 'px';
@@ -128,17 +144,17 @@ export function mountDock(app) {
       if (!d) return;
       const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
       if (!d.moved && Math.hypot(dx, dy) < 6) return;
-      d.moved = true;
+      d.moved = true; fab.dataset.dragging = '1'; strip.hidden = true;
       const c = (v) => Math.max(0, Math.min(1, v));
       pos = { x: c((d.l + dx - 14) / Math.max(1, innerWidth - 80)), y: c((d.t + dy - 14) / Math.max(1, innerHeight - 80)) };
       place();
     };
-    fab.onpointerup = () => { if (d?.moved) { post({ dockPos: pos }); fab.dataset.dragged = '1'; } d = null; };
+    fab.onpointerup = () => { delete fab.dataset.dragging; if (d?.moved) { post({ dockPos: pos }); fab.dataset.dragged = '1'; } d = null; };
     fab.onpointercancel = () => { d = null; };
     fab.onclick = () => { if (fab.dataset.dragged) { delete fab.dataset.dragged; return; } setOpen(!open); };
   }
   function setOpen(v) {
-    open = v; dock.hidden = !v; fab.setAttribute('aria-expanded', String(v));
+    open = v; dock.hidden = !v; strip.hidden = toast.hidden = true; fab.setAttribute('aria-expanded', String(v));
     if (v) { render(); place(); tick(); }
   }
 
@@ -146,6 +162,9 @@ export function mountDock(app) {
   function go(i) { cat = (i + CATS.length) % CATS.length; body.scrollTop = 0; render(); place(); }
   const list = () => { const c = CATS[cat]; return e.states.map((s) => s.r).filter((r) => (c.id === 'custom' ? r.custom : c.ids.includes(r.id))).sort((a, b) => c.ids.indexOf(a.id) - c.ids.indexOf(b.id)); };
   const isOn = (id) => S().reactions[id]?.enabled !== false;
+
+  // 最愛、組合鍵改了：只更新星星和最愛列，卡片不用重畫
+  function refresh() { topBar.update(); stripBar.update(); board.update(); for (const b of grid.querySelectorAll('.star')) quick.syncStar(b); }
 
   function render() {
     if (!host || !S()) return;
@@ -160,6 +179,7 @@ export function mountDock(app) {
     if (rootEl.getRootNode().activeElement !== vol) vol.value = S().sfxVolume ?? 1;
     grid.style.display = isBoard ? 'none' : ''; board.el.style.display = isBoard ? '' : 'none';
     grid.classList.toggle('cat-off', off);
+    topBar.update();
     if (isBoard) { grid.replaceChildren(); board.update(); return; }
     const cards = list().map(card);
     grid.replaceChildren(...(cards.length ? cards : [h('div', { class: 'empty' }, '還沒有自訂特效。點擴充圖示 → 開啟試鏡頁，就能挑手勢、放自己的圖片和音效。')]));
@@ -188,7 +208,7 @@ export function mountDock(app) {
       if (!e.fire(r.id)) say('正在播放中，等它結束再按');
       tick();
     };
-    return h('div', { class: 'card' + (on ? '' : ' off'), dataset: { id: r.id } }, chk, play);
+    return h('div', { class: 'card' + (on ? '' : ' off'), dataset: { id: r.id } }, chk, play, can ? quick.star('r:' + r.id) : null);
   }
   // 重畫後把鍵盤焦點放回同一顆
   function refocus(id, sel) { render(); grid.querySelector(`.card[data-id="${id}"] ${sel}`)?.focus({ preventScroll: true }); }
@@ -196,15 +216,22 @@ export function mountDock(app) {
   // 能不能放：總開關、攝影機
   function ready(kind) {
     if (kind !== 'sound') {
-      if (S()?.enabled === false) { say('目前整個停用，先打開左下角的「啟用」'); return false; }
+      if (S()?.enabled === false) { say('目前整個停用，先打開控制台左下角的「啟用」'); return false; }
       if (!e.pipelines.length) { say('還沒開攝影機，先在 Meet 打開鏡頭'); return false; }
     }
     return true;
   }
-  function say(t, ms = 3500) { note.textContent = t; note.hidden = false; noteUntil = performance.now() + ms; }
+  function say(t, ms = 3500) {
+    if (!open) { // 面板沒開：在圓鈕旁邊跳一句
+      strip.hidden = true; toast.textContent = t; toast.hidden = false; place(); clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, ms); return;
+    }
+    note.textContent = t; note.hidden = false; noteUntil = performance.now() + ms;
+  }
 
   function tick() {
+    if (!strip.hidden) stripBar.update();
     if (!open) return;
+    topBar.update();
     const outs = [...app.mixer.outputs], muted = outs.length > 0 && outs.every((o) => !o.out.enabled);
     if (performance.now() > noteUntil) {
       const t = e.vanishPhase() === 'gone' ? '你現在是隱形的，再按一次同一張卡片就回來' : muted ? '你在 Meet 靜音中，別人聽不到音效' : '';
@@ -227,14 +254,14 @@ export function mountDock(app) {
     sync(s) {
       if (document.body?.dataset.rcNoDebug !== undefined) return; // 試鏡頁自己就有完整介面
       if (!pos && s.dockPos) pos = s.dockPos;
-      if (s.showDock === false) { if (host) { clearInterval(timer); host.remove(); window.removeEventListener('resize', place); host = null; open = false; } return; }
+      if (s.showDock === false) { if (host) { clearInterval(timer); offKeys?.(); host.remove(); window.removeEventListener('resize', place); host = null; open = false; } return; }
       if (!host) {
         const start = () => { if (!host && S()?.showDock !== false) build(); };
         if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
         return;
       }
       // 有變才重畫：不然自己剛按的東西會因為存檔回來又重建一次、焦點跑掉
-      const sig = JSON.stringify([s.enabled, s.sfxVolume, s.catStash, (s.custom || []).map((c) => [c.id, c.name]), Object.entries(s.reactions).map(([k, v]) => [k, v.enabled, v.image?.length])]);
+      const sig = JSON.stringify([s.enabled, s.sfxVolume, s.catStash, s.favs, s.combos, (s.custom || []).map((c) => [c.id, c.name]), Object.entries(s.reactions).map(([k, v]) => [k, v.enabled, v.image?.length])]);
       if (sig !== last) { last = sig; const top = body.scrollTop, a = rootEl.getRootNode().activeElement, id = a?.closest?.('.card')?.dataset.id, sel = a?.classList.contains('chk') ? '.chk' : '.play'; render(); body.scrollTop = top; if (id) grid.querySelector(`.card[data-id="${id}"] ${sel}`)?.focus({ preventScroll: true }); }
     },
   };
