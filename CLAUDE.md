@@ -303,3 +303,4 @@ python3 test/strict_check.py dist-test [假攝影機.y4m]   # Meet 那種嚴格�
 - 使用者要求參考 Pinterest／Dribbble 改善 UI。寬 ≥1080：左邊動作資料夾（自己捲動）、右邊鏡頭固定；點卡片只換左欄，鏡頭不動。更窄就照舊上下排。樣式在 preview.css 最下面「0.27.0」段（蓋過前面的舊規則）。
 - 類別箭頭＋圓點換成 `#tabs` 標籤（`goCat(i)`，←→ 鍵照舊），名稱用 categories.js 的 `tab` 欄位，顏色 `--c-類別`；新增類別要同時補 `tab`、`--c-*`、`.t-*`、`body.cat-*`。
 - 沒圖片的卡片：emoji 後面用 mask 剪的色塊（--shape／--blob），不用黃色塊（黃 emoji 會看不見）。Meet 控制台（dock.js）還是舊外觀。
+- 0.27.1：寬螢幕可以收合左邊清單（`#side`、html class `side-closed`，記在 localStorage `rc-side`）：首頁剩直的標籤（點了就展開並切過去），設定頁則整欄藏起來。

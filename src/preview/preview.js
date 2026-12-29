@@ -85,9 +85,26 @@ function renderCats() {
 // 資料夾標籤：按鈕只建一次，之後只換選取狀態（鍵盤焦點才不會不見）
 function renderTabs() {
   const box = $('tabs');
-  if (!box.children.length) box.replaceChildren(...CATS.map((c, i) => h('button', { class: `tab t-${c.id}`, type: 'button', role: 'tab', 'aria-controls': 'folder', onclick: () => goCat(i) }, c.tab)));
+  if (!box.children.length) box.replaceChildren(...CATS.map((c, i) => h('button', { class: `tab t-${c.id}`, type: 'button', role: 'tab', 'aria-controls': 'folder', onclick: () => { goCat(i); if (sideClosed) setSide(false); } }, c.tab)));
   [...box.children].forEach((b, i) => { b.setAttribute('aria-selected', String(i === catIdx)); b.tabIndex = i === catIdx ? 0 : -1; });
 }
+// ---------- 收合左邊清單（0.27.1）：鏡頭放大，左邊只留直的標籤。只記在這個瀏覽器 ----------
+let sideClosed = false;
+try { sideClosed = localStorage.getItem('rc-side') === '1'; } catch { /* 沒有 localStorage 就每次都展開 */ }
+function syncSide() {
+  document.documentElement.classList.toggle('side-closed', sideClosed);
+  const b = $('side');
+  b.setAttribute('aria-expanded', String(!sideClosed));
+  b.lastElementChild.textContent = sideClosed ? '打開清單' : '收起清單';
+}
+function setSide(v) {
+  sideClosed = v;
+  try { localStorage.setItem('rc-side', v ? '1' : '0'); } catch { /* 記不住也沒關係 */ }
+  vt(syncSide);
+}
+$('side').onclick = () => setSide(!sideClosed);
+syncSide();
+
 function goCat(i) {
   const n = CATS.length, to = (i + n) % n;
   if (to === catIdx) return;

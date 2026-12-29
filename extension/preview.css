@@ -355,3 +355,19 @@ body.cat-custom .savebar{margin:0 0 16px;border:0}
 @media (min-width:1080px) and (max-width:1420px){.controls .vtxt{display:none}.ctl{padding:0 10px}.volume{padding:0 4px}.volume input[type=range]{width:72px}}
 .folder .favbox{max-width:none}.folder .favbox small{color:var(--ink)}
 .folder .board .key.add{border-color:var(--ink)}
+
+/* 收合左邊清單（0.27.1） */
+.sidebtn{display:none}
+@media (min-width:1080px){
+ .stage-col{position:relative!important;top:0!important}
+ .sidebtn{position:absolute;top:2px;left:0;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 9px;border:0;border-radius:10px;background:transparent;color:var(--ink);font-size:14px;font-weight:600}
+ .sidebtn:hover{background:#EEF3FF}.sidebtn:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+ .sidebtn svg{width:22px;height:22px}
+ .side-closed .sidebtn .chev{transform:rotate(180deg);transform-origin:15.25px 12px}
+ .side-closed #app.home .layout{grid-template-columns:46px minmax(0,1fr)}
+ .side-closed #app.detail-mode .layout{grid-template-columns:minmax(0,1fr)}
+ .side-closed #app.detail-mode .detail,.side-closed .folder{display:none}
+ .side-closed .tabs{flex-direction:column;align-items:flex-start;height:auto;padding:46px 0 0;gap:6px}
+ .side-closed .tab{flex:none;width:38px;height:auto;min-height:72px;padding:12px 0;writing-mode:vertical-rl;letter-spacing:2px;border-radius:12px;transition:width .18s cubic-bezier(.2,.8,.2,1)}
+ .side-closed .tab:hover{height:auto;width:42px}.side-closed .tab[aria-selected=true]{height:auto;width:46px}
+}
